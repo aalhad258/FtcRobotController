@@ -93,6 +93,8 @@ public class TeleOpClass extends OpMode {
     private double targetFieldAngle = 0.0;
     private double desiredTurretAngle = 0.0;
     private double turretError = 0.0;
+    private double turretErrorDeg;
+    private boolean turretInRange;
 
 
     // =========================================================
@@ -235,28 +237,32 @@ public class TeleOpClass extends OpMode {
         // AUTOMATIC TURRET ALIGNMENT
         // =====================================================
 
-        double dx = targetX - robotX;
-        double dy = TARGET_Y - robotY;
+        double dx = targetX - currentPose.getX(DistanceUnit.INCH);
+        double dy = TARGET_Y - currentPose.getY(DistanceUnit.INCH);
 
-        targetFieldAngle = Math.toDegrees(
-                Math.atan2(dy, dx)
-        );
+        double fieldAngle = Math.toDegrees(Math.atan2(dy, dx));
+        double desiredTurret = fieldAngle - currentPose.getHeading(AngleUnit.DEGREES);
 
-        desiredTurretAngle =
-                targetFieldAngle - robotHeading;
+        // normalize to -180..180
+        desiredTurret = Math.toDegrees(Math.atan2(
+                Math.sin(Math.toRadians(desiredTurret)),
+                Math.cos(Math.toRadians(desiredTurret))));
 
-        // Normalize angle to -180 to +180 degrees.
-        desiredTurretAngle = Math.toDegrees(
-                Math.atan2(
-                        Math.sin(Math.toRadians(desiredTurretAngle)),
-                        Math.cos(Math.toRadians(desiredTurretAngle))
-                )
-        );
+        // Turret travel limit (degrees from center, left/right)
+        final double TURRET_LIMIT_DEG = 20.0;
 
-        turret.update(desiredTurretAngle);
+        double commandedTurret;
+        if (Math.abs(desiredTurret) <= TURRET_LIMIT_DEG) {
+            // Target is reachable, track it
+            commandedTurret = desiredTurret;
+        } else {
+            // Target is out of range: hold at the nearest limit and wait
+            commandedTurret = Math.copySign(TURRET_LIMIT_DEG, desiredTurret);
+        }
 
-        turretError =
-                desiredTurretAngle - turret.getTurretPositionDegrees();
+        turret.update(commandedTurret);
+        turretErrorDeg = desiredTurret - turret.getTurretPositionDegrees();
+        turretInRange = Math.abs(desiredTurret) <= TURRET_LIMIT_DEG;
 
 
         // =====================================================
