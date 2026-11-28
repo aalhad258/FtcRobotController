@@ -7,7 +7,6 @@ import com.pedropathing.paths.PathChain;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
@@ -98,7 +97,7 @@ public class AutonBlue extends OpMode {
     // (53.5 + 65.6) / 2 = 59.55 inches
     static final double HIVE_HEIGHT = 63.0;
 
-    // Your assumed shooter exit height
+    // assumed shooter exit height
     static final double SHOOTER_HEIGHT = 10.0;
 
     // Current wheel assumptions
