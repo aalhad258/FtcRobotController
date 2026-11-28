@@ -113,7 +113,7 @@ public class AutonBlue extends OpMode {
     static final double FLYWHEEL_F = 14.1;
 
     // Shooting timings
-    static final double SHOOTER_SPINUP_SECONDS = 1.5;
+    static final double SHOOTER_SPINUP_SECONDS = 3.0;
     static final double FEED_SECONDS = 3.0;
 
     // Motor powers
@@ -180,7 +180,7 @@ public class AutonBlue extends OpMode {
             new Pose(8, Y, Math.toRadians(90));
 
     private final Pose gardenPose =
-            new Pose(0, 135, Math.toRadians(90));
+            new Pose(0, 140, Math.toRadians(90));
 
     private final Pose diffCornerPose =
             new Pose(
@@ -511,7 +511,7 @@ public class AutonBlue extends OpMode {
                 Math.cos(Math.toRadians(desiredTurret))));
 
         // Turret travel limit (degrees from center, left/right)
-        final double TURRET_LIMIT_DEG = 20.0;
+        final double TURRET_LIMIT_DEG = 90.0;
 
         double commandedTurret;
         if (Math.abs(desiredTurret) <= TURRET_LIMIT_DEG) {
@@ -766,6 +766,7 @@ public class AutonBlue extends OpMode {
             case DRIVEBACK:
                 if (!follower.isBusy()) {
                     setPathState(PathState.SHOOT_SECOND);
+                    shootTimer.reset();
                 }
                 break;
 
@@ -940,7 +941,7 @@ public class AutonBlue extends OpMode {
                 (velocity / WHEEL_RADIUS_METERS)
                         * (60.0 / (2.0 * Math.PI));
 
-        return targetRPM * 2.45;
+        return targetRPM * 2.2;
     }
 
 

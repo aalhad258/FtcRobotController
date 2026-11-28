@@ -249,7 +249,7 @@ public class TeleOpClass extends OpMode {
                 Math.cos(Math.toRadians(desiredTurret))));
 
         // Turret travel limit (degrees from center, left/right)
-        final double TURRET_LIMIT_DEG = 20.0;
+        final double TURRET_LIMIT_DEG = 90.0;
 
         double commandedTurret;
         if (Math.abs(desiredTurret) <= TURRET_LIMIT_DEG) {
