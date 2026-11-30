@@ -16,6 +16,8 @@ import org.firstinspires.ftc.teamcode.mechanism.Drive;
 import org.firstinspires.ftc.teamcode.mechanism.TurretMechanism;
 import org.firstinspires.ftc.teamcode.mechanism.PoseStorage;
 
+import com.qualcomm.robotcore.hardware.Servo;
+
 @TeleOp(name = "TeleOp Class")
 public class TeleOpClass extends OpMode {
 
@@ -31,6 +33,23 @@ public class TeleOpClass extends OpMode {
     private DcMotorEx shooter;
     private GoBildaPinpointDriver pinpoint;
     private TurretMechanism turret;
+
+    // COMPRESSION SERVOS
+    private Servo compressionLeft;
+    private Servo compressionRight;
+
+    // =========================================================
+// COMPRESSION SERVO CONFIGURATION
+// =========================================================
+
+    private static final Servo.Direction COMPRESSION_LEFT_DIRECTION =
+            Servo.Direction.FORWARD;
+
+    private static final Servo.Direction COMPRESSION_RIGHT_DIRECTION =
+            Servo.Direction.REVERSE;
+
+    private static final double COMPRESSION_LEFT_POLLEN_POSITION = 1.0;
+    private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
 
 
     // =========================================================
@@ -49,7 +68,7 @@ public class TeleOpClass extends OpMode {
     // SHOOTER CONFIGURATION
     // =========================================================
 
-    static final double SHOOTING_ANGLE_DEG = 65;
+    static final double SHOOTING_ANGLE_DEG = 65.8;
     static final double SHOOTING_ANGLE_RAD =
             Math.toRadians(SHOOTING_ANGLE_DEG);
 
@@ -62,7 +81,7 @@ public class TeleOpClass extends OpMode {
     static final double FLYWHEEL_P = 2.0;
     static final double FLYWHEEL_I = 0.0;
     static final double FLYWHEEL_D = 0.5;
-    static final double FLYWHEEL_F = 14.1;
+    static final double FLYWHEEL_F = 13.8;
 
 
     // =========================================================
@@ -110,6 +129,28 @@ public class TeleOpClass extends OpMode {
         // INTAKE
         intake.init(hardwareMap, "intake");
 
+        // =====================================================
+// COMPRESSION SERVOS
+// =====================================================
+
+        compressionLeft = hardwareMap.get(
+                Servo.class,
+                "left_compression"
+        );
+
+        compressionRight = hardwareMap.get(
+                Servo.class,
+                "right_compression"
+        );
+
+        // Set servo directions
+        compressionLeft.setDirection(COMPRESSION_LEFT_DIRECTION);
+        compressionRight.setDirection(COMPRESSION_RIGHT_DIRECTION);
+
+        // Set normal pollen compression positions
+        compressionLeft.setPosition(COMPRESSION_LEFT_POLLEN_POSITION);
+        compressionRight.setPosition(COMPRESSION_RIGHT_POLLEN_POSITION);
+
 
         // SHOOTER
         shooter = hardwareMap.get(
@@ -147,7 +188,7 @@ public class TeleOpClass extends OpMode {
 
         pinpoint.setOffsets(
                 5,
-                0,
+                7,
                 DistanceUnit.INCH
         );
 
@@ -185,7 +226,7 @@ public class TeleOpClass extends OpMode {
         pinpoint.setPosition(
                 new Pose2D(
                         DistanceUnit.INCH,
-                        8,
+                        3,
                         94,
                         AngleUnit.RADIANS,
                         0
@@ -285,11 +326,11 @@ public class TeleOpClass extends OpMode {
 
         if (gamepad1.left_bumper) {
 
-            intake.setMotorSpeed(1.0);
+            intake.setMotorSpeed(0.7);
 
         } else if (gamepad1.right_bumper) {
 
-            intake.setMotorSpeed(-1.0);
+            intake.setMotorSpeed(-0.7);
 
         } else {
 
@@ -316,7 +357,7 @@ public class TeleOpClass extends OpMode {
 
             calculatedRPM = calculateShot(
                     robotX,
-                    robotY
+                    robotY, robotHeading
             );
 
             double targetTicksPerSec =
@@ -441,10 +482,11 @@ public class TeleOpClass extends OpMode {
 
     private double calculateShot(
             double robotX,
-            double robotY
+            double robotY,
+            double robotHeading
     ) {
 
-        double dx = targetX - robotX;
+        double dx = targetX - (robotX + (Math.cos(robotHeading) * 5));
         double dy = TARGET_Y - robotY;
 
         double shootX =
@@ -475,7 +517,7 @@ public class TeleOpClass extends OpMode {
                 (velocity / WHEEL_RADIUS_METERS) *
                         (60.0 / (2.0 * Math.PI));
 
-        return targetRPM * 2.2;
+        return targetRPM * 2.1;
     }
 
 

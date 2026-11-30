@@ -184,7 +184,7 @@ public class Constants {
             // rotation (robot position "swims" as it turns even if it isn't
             // actually translating).
             .forwardPodY(5)
-            .strafePodX(0)
+            .strafePodX(7)
             .distanceUnit(DistanceUnit.INCH)
             // hardwareMap device name for the Pinpoint computer itself (must
             // match the name configured in the Driver Station/Robot Controller

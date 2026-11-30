@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.mechanism.DcMotor;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.mechanism.TurretMechanism;
 import org.firstinspires.ftc.teamcode.mechanism.PoseStorage;
+import com.qualcomm.robotcore.hardware.Servo;
 
 @Autonomous
 public class AutonBlue extends OpMode {
@@ -36,6 +37,22 @@ public class AutonBlue extends OpMode {
     private ElapsedTime tagCheckTimer;
 
     private Pose currentPose;
+
+    // COMPRESSION SERVOS
+    private Servo compressionLeft;
+    private Servo compressionRight;
+    // =========================================================
+// COMPRESSION SERVO CONFIGURATION
+// =========================================================
+
+    private static final Servo.Direction COMPRESSION_LEFT_DIRECTION =
+            Servo.Direction.FORWARD;
+
+    private static final Servo.Direction COMPRESSION_RIGHT_DIRECTION =
+            Servo.Direction.REVERSE;
+
+    private static final double COMPRESSION_LEFT_POLLEN_POSITION = 1.0;
+    private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
 
     private boolean feedingStarted = false;
 
@@ -66,14 +83,14 @@ public class AutonBlue extends OpMode {
     // Y = horizontal
     // =========================================================
 
-    static final double Y = 94;
+    static final double Y = 81;
 
     static final double FIELD_SIZE_IN = 144.0;
 
-    static final double SHOOT_X = 13.0;
+    static final double SHOOT_X = 8.0;
 
     static final double DIFF_SHOT_X =
-            FIELD_SIZE_IN - SHOOT_X - 10; // 131.0
+            FIELD_SIZE_IN - 10.0;
 
 
     // =========================================================
@@ -88,7 +105,7 @@ public class AutonBlue extends OpMode {
     static final double TARGET_Y = Y;
 
     // Current assumed launch angle.
-    static final double SHOOTING_ANGLE_DEG = 65;
+    static final double SHOOTING_ANGLE_DEG = 65.8;
 
     static final double SHOOTING_ANGLE_RAD =
             Math.toRadians(SHOOTING_ANGLE_DEG);
@@ -109,7 +126,7 @@ public class AutonBlue extends OpMode {
     static final double FLYWHEEL_P = 2.0;
     static final double FLYWHEEL_I = 0.0;
     static final double FLYWHEEL_D = 0.5;
-    static final double FLYWHEEL_F = 14.1;
+    static final double FLYWHEEL_F = 13.85;
 
     // Shooting timings
     static final double SHOOTER_SPINUP_SECONDS = 3.0;
@@ -167,24 +184,24 @@ public class AutonBlue extends OpMode {
     // =========================================================
 
     private final Pose startPose =
-            new Pose(8, Y, Math.toRadians(0));
+            new Pose(3, Y, Math.toRadians(0));
 
     private final Pose shootPose =
             new Pose(SHOOT_X, Y, Math.toRadians(0));
 
     private final Pose startOnePose =
-            new Pose(8, Y, Math.toRadians(0));
+            new Pose(3, Y, Math.toRadians(0));
 
     private final Pose startTwoPose =
-            new Pose(8, Y, Math.toRadians(90));
+            new Pose(3, Y, Math.toRadians(90));
 
     private final Pose gardenPose =
-            new Pose(0, 140, Math.toRadians(90));
+            new Pose(9, 128, Math.toRadians(90));
 
     private final Pose diffCornerPose =
             new Pose(
                     DIFF_SHOT_X,
-                    120,
+                    110,
                     Math.toRadians(0)
             );
 
@@ -287,6 +304,28 @@ public class AutonBlue extends OpMode {
 
         // Initialize intake
         intake.init(hardwareMap, "intake");
+
+        // =====================================================
+// COMPRESSION SERVOS
+// =====================================================
+
+        compressionLeft = hardwareMap.get(
+                Servo.class,
+                "left_compression"
+        );
+
+        compressionRight = hardwareMap.get(
+                Servo.class,
+                "right_compression"
+        );
+
+// Set servo directions
+        compressionLeft.setDirection(COMPRESSION_LEFT_DIRECTION);
+        compressionRight.setDirection(COMPRESSION_RIGHT_DIRECTION);
+
+// Set normal pollen compression positions
+        compressionLeft.setPosition(COMPRESSION_LEFT_POLLEN_POSITION);
+        compressionRight.setPosition(COMPRESSION_RIGHT_POLLEN_POSITION);
 
         // Initialize Limelight
         atlimelight.init(hardwareMap, 0);
@@ -740,6 +779,7 @@ public class AutonBlue extends OpMode {
                             gardenBackPath,
                             true
                     );
+                    shootTimer.reset();
                     setPathState(PathState.DRIVEBACK);
                 }
 
@@ -891,6 +931,9 @@ public class AutonBlue extends OpMode {
                 break;
         }
 
+        telemetry.addData("x", currentPose.getX());
+        telemetry.addData("y", currentPose.getY());
+
         telemetry.update();
     }
 
@@ -905,7 +948,7 @@ public class AutonBlue extends OpMode {
             double robotHeading
     ) {
 
-        double dx = targetX - robotX;
+        double dx = targetX - (robotX + (Math.cos(robotHeading) * 5));
 
         double dy = TARGET_Y - robotY;
 
@@ -940,7 +983,7 @@ public class AutonBlue extends OpMode {
                 (velocity / WHEEL_RADIUS_METERS)
                         * (60.0 / (2.0 * Math.PI));
 
-        return targetRPM * 2.2;
+        return targetRPM * 2.1;
     }
 
 
