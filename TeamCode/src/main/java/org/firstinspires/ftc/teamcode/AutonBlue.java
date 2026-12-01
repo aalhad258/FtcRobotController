@@ -135,8 +135,6 @@ public class AutonBlue extends OpMode {
     // Motor powers
     static final double INTAKE_POWER = -1.0;
 
-    private boolean turretInRange;
-
 
     // =========================================================
     // AUTONOMOUS STATES
@@ -562,7 +560,6 @@ public class AutonBlue extends OpMode {
 
         turret.update(commandedTurret);
         turretErrorDeg = desiredTurret - turret.getTurretPositionDegrees();
-        turretInRange = Math.abs(desiredTurret) <= TURRET_LIMIT_DEG;
 
         telemetry.addData("Turret Error", "%.2f deg", turretErrorDeg);
 
@@ -950,7 +947,7 @@ public class AutonBlue extends OpMode {
 
         double dx = targetX - (robotX + (Math.cos(robotHeading) * 5));
 
-        double dy = TARGET_Y - robotY;
+        double dy = TARGET_Y - (robotY + (Math.sin(robotHeading) * 5));
 
         double shootX =
                 0.0254 * Math.hypot(dx, dy);

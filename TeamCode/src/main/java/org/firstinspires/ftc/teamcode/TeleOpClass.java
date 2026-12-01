@@ -111,8 +111,6 @@ public class TeleOpClass extends OpMode {
     private double targetFieldAngle = 0.0;
     private double desiredTurretAngle = 0.0;
     private double turretError = 0.0;
-    private double turretErrorDeg;
-    private boolean turretInRange;
 
 
     // =========================================================
@@ -301,8 +299,6 @@ public class TeleOpClass extends OpMode {
         }
 
         turret.update(commandedTurret);
-        turretErrorDeg = desiredTurret - turret.getTurretPositionDegrees();
-        turretInRange = Math.abs(desiredTurret) <= TURRET_LIMIT_DEG;
 
 
         // =====================================================
@@ -486,8 +482,8 @@ public class TeleOpClass extends OpMode {
             double robotHeading
     ) {
 
-        double dx = targetX - (robotX + (Math.cos(robotHeading) * 5));
-        double dy = TARGET_Y - robotY;
+        double dx = targetX - (robotX + (Math.cos(Math.toRadians(robotHeading)) * 5));
+        double dy = TARGET_Y - (robotY + (Math.sin(Math.toRadians(robotHeading)) * 5));
 
         double shootX =
                 0.0254 * Math.hypot(dx, dy);
