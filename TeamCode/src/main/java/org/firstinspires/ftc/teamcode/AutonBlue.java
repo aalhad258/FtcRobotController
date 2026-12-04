@@ -35,6 +35,7 @@ public class AutonBlue extends OpMode {
 
     private ElapsedTime shootTimer;
     private ElapsedTime tagCheckTimer;
+    private ElapsedTime opModeTimer;
 
     private Pose currentPose;
 
@@ -100,7 +101,7 @@ public class AutonBlue extends OpMode {
     // Current working target coordinates.
     // Verify these against the actual center of the Hive opening.
     static final double TARGET_X_CLOSE = 54.0;
-    static final double TARGET_X_FAR = 89.0;
+    static final double TARGET_X_FAR = 83.0;
     private double targetX = TARGET_X_CLOSE;
     static final double TARGET_Y = Y;
 
@@ -123,10 +124,10 @@ public class AutonBlue extends OpMode {
     static final double TICKS_PER_REV = 28.0;
 
     // Shooter PIDF
-    static final double FLYWHEEL_P = 2.0;
+    static final double FLYWHEEL_P = 8.0;
     static final double FLYWHEEL_I = 0.0;
     static final double FLYWHEEL_D = 0.5;
-    static final double FLYWHEEL_F = 13.85;
+    static final double FLYWHEEL_F = 13.4;
 
     // Shooting timings
     static final double SHOOTER_SPINUP_SECONDS = 3.0;
@@ -168,6 +169,8 @@ public class AutonBlue extends OpMode {
         DIFF_DOWN,
 
         SHOOT_THIRD,
+        DRIVE_TO_PARK,
+        PARK,
 
         DONE
     }
@@ -199,7 +202,7 @@ public class AutonBlue extends OpMode {
     private final Pose diffCornerPose =
             new Pose(
                     DIFF_SHOT_X,
-                    110,
+                    105,
                     Math.toRadians(0)
             );
 
@@ -207,6 +210,13 @@ public class AutonBlue extends OpMode {
             new Pose(
                     DIFF_SHOT_X,
                     Y,
+                    Math.toRadians(180)
+            );
+
+    private final Pose parkPose =
+            new Pose(
+                    104,
+                    130,
                     Math.toRadians(180)
             );
 
@@ -222,6 +232,8 @@ public class AutonBlue extends OpMode {
     private PathChain gardenPathTwo;
     private PathChain gardenToDiffPath;
     private PathChain diffDownPath;
+
+    private PathChain toPark;
 
 
     // =========================================================
@@ -337,6 +349,7 @@ public class AutonBlue extends OpMode {
 
         shootTimer = new ElapsedTime();
         tagCheckTimer = new ElapsedTime();
+        opModeTimer = new ElapsedTime();
 
         turret = new TurretMechanism();
         turret.init(hardwareMap);
@@ -679,7 +692,7 @@ public class AutonBlue extends OpMode {
 
             case CHECK_TAG_AFTER_FIRST:
 
-                if (tagCheckTimer.seconds() >= 4.0) {
+                if (tagCheckTimer.seconds() >= 3.0) {
                     sawTagAfterFirstShot = canSeeShootTag();
 
                     if (sawTagAfterFirstShot) {
@@ -915,6 +928,22 @@ public class AutonBlue extends OpMode {
 
                 break;
 
+            case DRIVE_TO_PARK:
+                toPark = follower.pathBuilder()
+                        .addPath(new BezierLine(currentPose, parkPose))
+                        .setLinearHeadingInterpolation(
+                                currentPose.getHeading(),
+                                parkPose.getHeading()
+                        )
+                        .build();
+                follower.followPath(toPark, true);
+                setPathState(PathState.PARK);
+
+            case PARK:
+                if (!follower.isBusy()) {
+                    setPathState(PathState.DONE);
+                }
+
             // =================================================
             // DONE
             // =================================================
@@ -926,6 +955,11 @@ public class AutonBlue extends OpMode {
                 shooter.setVelocity(0);
 
                 break;
+
+        }
+
+        if (opModeTimer.seconds() >= 25.0) {
+            setPathState(PathState.DRIVE_TO_PARK);
         }
 
         telemetry.addData("x", currentPose.getX());
@@ -980,7 +1014,7 @@ public class AutonBlue extends OpMode {
                 (velocity / WHEEL_RADIUS_METERS)
                         * (60.0 / (2.0 * Math.PI));
 
-        return targetRPM * 2.1;
+        return targetRPM * 2.05;
     }
 
 

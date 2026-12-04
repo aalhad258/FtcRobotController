@@ -50,6 +50,8 @@ public class TeleOpClass extends OpMode {
 
     private static final double COMPRESSION_LEFT_POLLEN_POSITION = 1.0;
     private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
+    private static final double COMPRESSION_LEFT_NECTAR_POSITION = 0.8;
+    private static final double COMPRESSION_RIGHT_NECTAR_POSITION = 0.8;
 
 
     // =========================================================
@@ -59,7 +61,7 @@ public class TeleOpClass extends OpMode {
     private static final double TARGET_Y = 94.0;
 
     private static final double TARGET_X_1 = 54.0;
-    private static final double TARGET_X_2 = 89.0;
+    private static final double TARGET_X_2 = 85.0;
 
     private double targetX = TARGET_X_1;
 
@@ -78,10 +80,10 @@ public class TeleOpClass extends OpMode {
     static final double WHEEL_RADIUS_METERS = 0.036;
     static final double TICKS_PER_REV = 28.0;
 
-    static final double FLYWHEEL_P = 2.0;
+    static final double FLYWHEEL_P = 8.0;
     static final double FLYWHEEL_I = 0.0;
     static final double FLYWHEEL_D = 0.5;
-    static final double FLYWHEEL_F = 13.8;
+    static final double FLYWHEEL_F = 13.4;
 
 
     // =========================================================
@@ -90,8 +92,10 @@ public class TeleOpClass extends OpMode {
 
     private boolean shooterActive = false;
 
-    private boolean lastAState = false;
+    private boolean lastTState = false;
+    private boolean lastYState = false;
     private boolean lastXState = false;
+    private boolean pollen = true;
 
     private double calculatedRPM = 0.0;
     private double actualRPM = 0.0;
@@ -259,12 +263,27 @@ public class TeleOpClass extends OpMode {
         // TARGET POSITION TOGGLE (GAMEPAD X)
         // =====================================================
 
-        if (gamepad1.x && !lastXState) {
+        if (gamepad1.y && !lastYState) {
 
             if (targetX == TARGET_X_1) {
                 targetX = TARGET_X_2;
             } else {
                 targetX = TARGET_X_1;
+            }
+        }
+
+        lastYState = gamepad1.y;
+
+        // Compression
+        if (gamepad1.x && !lastXState) {
+            if (pollen) {
+                pollen = false;
+                compressionLeft.setPosition(COMPRESSION_LEFT_NECTAR_POSITION);
+                compressionRight.setPosition(COMPRESSION_RIGHT_NECTAR_POSITION);
+            } else {
+                pollen = true;
+                compressionLeft.setPosition(COMPRESSION_LEFT_POLLEN_POSITION);
+                compressionRight.setPosition(COMPRESSION_RIGHT_POLLEN_POSITION);
             }
         }
 
@@ -275,8 +294,8 @@ public class TeleOpClass extends OpMode {
         // AUTOMATIC TURRET ALIGNMENT
         // =====================================================
 
-        double dx = targetX - currentPose.getX(DistanceUnit.INCH);
-        double dy = TARGET_Y - currentPose.getY(DistanceUnit.INCH);
+        double dx = targetX - (robotX + (Math.cos(Math.toRadians(robotHeading)) * 5));
+        double dy = TARGET_Y - (robotY + (Math.sin(Math.toRadians(robotHeading)) * 5));
 
         double fieldAngle = Math.toDegrees(Math.atan2(dy, dx));
         double desiredTurret = fieldAngle - currentPose.getHeading(AngleUnit.DEGREES);
@@ -320,13 +339,13 @@ public class TeleOpClass extends OpMode {
         // INTAKE
         // =====================================================
 
-        if (gamepad1.left_bumper) {
+        if (gamepad1.right_bumper) {
 
-            intake.setMotorSpeed(0.7);
+            intake.setMotorSpeed(1.0);
 
-        } else if (gamepad1.right_bumper) {
+        } else if (gamepad1.right_trigger_pressed) {
 
-            intake.setMotorSpeed(-0.7);
+            intake.setMotorSpeed(-1.0);
 
         } else {
 
@@ -338,11 +357,11 @@ public class TeleOpClass extends OpMode {
         // SHOOTER TOGGLE (GAMEPAD A)
         // =====================================================
 
-        if (gamepad1.a && !lastAState) {
+        if (gamepad1.left_trigger_pressed && !lastTState) {
             shooterActive = !shooterActive;
         }
 
-        lastAState = gamepad1.a;
+        lastTState = gamepad1.left_trigger_pressed;
 
 
         // =====================================================
@@ -513,7 +532,11 @@ public class TeleOpClass extends OpMode {
                 (velocity / WHEEL_RADIUS_METERS) *
                         (60.0 / (2.0 * Math.PI));
 
-        return targetRPM * 2.1;
+        if (pollen) {
+            return targetRPM * 2.12;
+        } else {
+            return targetRPM * 2.35;
+        }
     }
 
 
