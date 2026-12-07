@@ -35,6 +35,7 @@ public class AutonBlue extends OpMode {
 
     private ElapsedTime shootTimer;
     private ElapsedTime tagCheckTimer;
+    private ElapsedTime intakeTimer;
     private ElapsedTime opModeTimer;
 
     private Pose currentPose;
@@ -56,6 +57,7 @@ public class AutonBlue extends OpMode {
     private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
 
     private boolean feedingStarted = false;
+    private boolean shootingInitialization = false;
 
     // Telemetry
     private String shotMessage = "";
@@ -349,7 +351,7 @@ public class AutonBlue extends OpMode {
 
         shootTimer = new ElapsedTime();
         tagCheckTimer = new ElapsedTime();
-        opModeTimer = new ElapsedTime();
+        intakeTimer = new ElapsedTime();
 
         turret = new TurretMechanism();
         turret.init(hardwareMap);
@@ -396,6 +398,7 @@ public class AutonBlue extends OpMode {
 
     @Override
     public void start() {
+        opModeTimer = new ElapsedTime();
         atlimelight.start();
     }
 
@@ -447,16 +450,16 @@ public class AutonBlue extends OpMode {
 
     private void runShootingSequence(
             int shotNumber,
-            PathState nextState
+            PathState nextState, Pose pose
     ) {
 
         // PHASE 1: Start the shooter
-        if (!stateInitialized) {
+        if (!shootingInitialization) {
 
             double targetRPM = calculateShot(
-                    currentPose.getX(),
-                    currentPose.getY(),
-                    currentPose.getHeading()
+                    pose.getX(),
+                    pose.getY(),
+                    pose.getHeading()
             );
 
             // Convert RPM to encoder ticks per second
@@ -471,7 +474,7 @@ public class AutonBlue extends OpMode {
 
             shootTimer.reset();
 
-            stateInitialized = true;
+            shootingInitialization = true;
 
             shotMessage = "SHOOTING #" + shotNumber
                     + " - SPINNING UP";
@@ -521,6 +524,7 @@ public class AutonBlue extends OpMode {
                 shooter.setVelocity(0);
 
                 feedingStarted = false;
+                shootingInitialization = false;
 
                 shotMessage = "SHOT #" + shotNumber + " COMPLETE";
 
@@ -640,6 +644,11 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case DRIVE:
+                runShootingSequence(
+                        1,
+                        PathState.BACK,
+                        shootPose
+                );
 
                 if (!follower.isBusy()) {
 
@@ -654,10 +663,10 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case SHOOT_FIRST:
-
                 runShootingSequence(
                         1,
-                        PathState.BACK
+                        PathState.BACK,
+                        shootPose
                 );
 
                 if (pathState == PathState.BACK) {
@@ -762,8 +771,7 @@ public class AutonBlue extends OpMode {
             case DRIVETOGARDEN:
 
                 if (!follower.isBusy()) {
-
-                    intake.setMotorSpeed(0);
+                    intakeTimer.reset();
 
                     setPathState(PathState.CHECK_TAG);
                 }
@@ -777,45 +785,51 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case CHECK_TAG:
+                if (intakeTimer.seconds() >= 2.0) {
+                    intake.setMotorSpeed(0);
+                    if (sawTagAfterFirstShot) {
 
-                if (sawTagAfterFirstShot) {
+                        shotMessage =
+                                "Tag #1 visible - shooting #2";
 
-                    shotMessage =
-                            "Tag #1 visible - shooting #2";
+                        routeMessage =
+                                "Shot #2 -> Check tag #2 -> Flower";
+                        follower.followPath(
+                                gardenBackPath,
+                                true
+                        );
+                        setPathState(PathState.DRIVEBACK);
+                    }
 
-                    routeMessage =
-                            "Shot #2 -> Check tag #2 -> Flower";
-                    follower.followPath(
-                            gardenBackPath,
-                            true
-                    );
-                    shootTimer.reset();
-                    setPathState(PathState.DRIVEBACK);
-                }
+                    else {
 
-                else {
+                        shotMessage =
+                                "Tag #1 missing - skipping shot #2";
 
-                    shotMessage =
-                            "Tag #1 missing - skipping shot #2";
+                        routeMessage =
+                                "Garden -> Far side -> Shot #3";
 
-                    routeMessage =
-                            "Garden -> Far side -> Shot #3";
+                        setPathState(PathState.DIFF_SHOT);
 
-                    setPathState(PathState.DIFF_SHOT);
-
-                    follower.followPath(
-                            gardenToDiffPath,
-                            true
-                    );
+                        follower.followPath(
+                                gardenToDiffPath,
+                                true
+                        );
+                    }
                 }
 
                 break;
 
 
             case DRIVEBACK:
+                runShootingSequence(
+                        2,
+                        PathState.RECHECK_TAG,
+                        startOnePose
+                );
+
                 if (!follower.isBusy()) {
                     setPathState(PathState.SHOOT_SECOND);
-                    shootTimer.reset();
                 }
                 break;
 
@@ -823,8 +837,11 @@ public class AutonBlue extends OpMode {
 
                 runShootingSequence(
                         2,
-                        PathState.RECHECK_TAG
+                        PathState.RECHECK_TAG,
+                        startOnePose
                 );
+
+                tagCheckTimer.reset();
 
                 break;
 
@@ -834,29 +851,31 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case RECHECK_TAG:
+                if (tagCheckTimer.seconds() >= 3.0) {
 
-                sawTagAfterSecondShot = canSeeShootTag();
+                    sawTagAfterSecondShot = canSeeShootTag();
 
-                if (sawTagAfterSecondShot) {
+                    if (sawTagAfterSecondShot) {
 
-                    postShotMessage =
-                            "Tag STILL visible after shot #2";
+                        postShotMessage =
+                                "Tag STILL visible after shot #2";
 
-                    routeMessage =
-                            "done";
+                        routeMessage =
+                                "done";
 
-                    setPathState(PathState.DONE);
+                        setPathState(PathState.DONE);
 
-                } else {
+                    } else {
 
-                    postShotMessage =
-                            "Tag no longer visible after shot #2";
+                        postShotMessage =
+                                "Tag no longer visible after shot #2";
 
-                    routeMessage =
-                            "Intake";
+                        routeMessage =
+                                "Intake";
 
-                    setPathState(PathState.INTAKE);
-                    intake.setMotorSpeed(INTAKE_POWER);
+                        setPathState(PathState.INTAKE);
+                        intake.setMotorSpeed(INTAKE_POWER);
+                    }
                 }
 
                 break;
@@ -909,8 +928,14 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case DIFF_DOWN:
+                targetX = TARGET_X_FAR;
+
+                runShootingSequence(
+                        3,
+                        PathState.DONE,
+                        diffShotPose
+                );
                 if (!follower.isBusy()) {
-                    targetX = TARGET_X_FAR;
                     setPathState(PathState.SHOOT_THIRD);
                 }
                 break;
@@ -923,7 +948,8 @@ public class AutonBlue extends OpMode {
 
                 runShootingSequence(
                         3,
-                        PathState.DONE
+                        PathState.DONE,
+                        diffShotPose
                 );
 
                 break;
@@ -938,11 +964,14 @@ public class AutonBlue extends OpMode {
                         .build();
                 follower.followPath(toPark, true);
                 setPathState(PathState.PARK);
+                break;
 
             case PARK:
                 if (!follower.isBusy()) {
                     setPathState(PathState.DONE);
                 }
+
+                break;
 
             // =================================================
             // DONE
@@ -958,7 +987,7 @@ public class AutonBlue extends OpMode {
 
         }
 
-        if (opModeTimer.seconds() >= 25.0) {
+        if (opModeTimer.seconds() >= 25.0 && (pathState != PathState.PARK) && (pathState != PathState.DONE)) {
             setPathState(PathState.DRIVE_TO_PARK);
         }
 
