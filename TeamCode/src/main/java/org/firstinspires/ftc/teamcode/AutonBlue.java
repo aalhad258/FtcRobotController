@@ -43,6 +43,7 @@ public class AutonBlue extends OpMode {
     // COMPRESSION SERVOS
     private Servo compressionLeft;
     private Servo compressionRight;
+    private Servo flowerServo;
     // =========================================================
 // COMPRESSION SERVO CONFIGURATION
 // =========================================================
@@ -52,6 +53,9 @@ public class AutonBlue extends OpMode {
 
     private static final Servo.Direction COMPRESSION_RIGHT_DIRECTION =
             Servo.Direction.REVERSE;
+    private static final Servo.Direction FLOWER_DIRECTION = Servo.Direction.FORWARD;
+    private static final double FLOWER_UP_POS = 1.0;
+    private static final double FLOWER_DOWN_POS = 0.4;
 
     private static final double COMPRESSION_LEFT_POLLEN_POSITION = 1.0;
     private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
@@ -86,7 +90,7 @@ public class AutonBlue extends OpMode {
     // Y = horizontal
     // =========================================================
 
-    static final double Y = 81;
+    static final double Y = 85;
 
     static final double FIELD_SIZE_IN = 144.0;
 
@@ -102,8 +106,8 @@ public class AutonBlue extends OpMode {
 
     // Current working target coordinates.
     // Verify these against the actual center of the Hive opening.
-    static final double TARGET_X_CLOSE = 54.0;
-    static final double TARGET_X_FAR = 83.0;
+    static final double TARGET_X_CLOSE = 59.0;
+    static final double TARGET_X_FAR = 85.0;
     private double targetX = TARGET_X_CLOSE;
     static final double TARGET_Y = Y;
 
@@ -115,10 +119,10 @@ public class AutonBlue extends OpMode {
 
     // Approximate opening center:
     // (53.5 + 65.6) / 2 = 59.55 inches
-    static final double HIVE_HEIGHT = 63.0;
+    static final double HIVE_HEIGHT = 55.0;
 
     // assumed shooter exit height
-    static final double SHOOTER_HEIGHT = 10.0;
+    static final double SHOOTER_HEIGHT = 12.0;
 
     // Current wheel assumptions
     static final double WHEEL_RADIUS_METERS = 0.036;
@@ -187,19 +191,19 @@ public class AutonBlue extends OpMode {
     // =========================================================
 
     private final Pose startPose =
-            new Pose(3, Y, Math.toRadians(0));
+            new Pose(3, 104, Math.toRadians(0));
 
     private final Pose shootPose =
-            new Pose(SHOOT_X, Y, Math.toRadians(0));
+            new Pose(SHOOT_X, 104, Math.toRadians(0));
 
     private final Pose startOnePose =
-            new Pose(3, Y, Math.toRadians(0));
+            new Pose(3, 104, Math.toRadians(0));
 
     private final Pose startTwoPose =
-            new Pose(3, Y, Math.toRadians(90));
+            new Pose(3, 104, Math.toRadians(90));
 
     private final Pose gardenPose =
-            new Pose(9, 128, Math.toRadians(90));
+            new Pose(5, 126, Math.toRadians(90));
 
     private final Pose diffCornerPose =
             new Pose(
@@ -331,13 +335,18 @@ public class AutonBlue extends OpMode {
                 "right_compression"
         );
 
+        flowerServo = hardwareMap.get(Servo.class,
+                "flower_puller");
+
 // Set servo directions
         compressionLeft.setDirection(COMPRESSION_LEFT_DIRECTION);
         compressionRight.setDirection(COMPRESSION_RIGHT_DIRECTION);
+        flowerServo.setDirection(FLOWER_DIRECTION);
 
 // Set normal pollen compression positions
         compressionLeft.setPosition(COMPRESSION_LEFT_POLLEN_POSITION);
         compressionRight.setPosition(COMPRESSION_RIGHT_POLLEN_POSITION);
+        flowerServo.setPosition(FLOWER_UP_POS);
 
         // Initialize Limelight
         atlimelight.init(hardwareMap, 0);
@@ -371,6 +380,7 @@ public class AutonBlue extends OpMode {
                 com.qualcomm.robotcore.hardware.DcMotor.RunMode
                         .RUN_USING_ENCODER
         );
+        shooter.setZeroPowerBehavior(com.qualcomm.robotcore.hardware.DcMotor.ZeroPowerBehavior.BRAKE);
 
         PIDFCoefficients flywheelPIDF =
                 new PIDFCoefficients(
@@ -550,6 +560,7 @@ public class AutonBlue extends OpMode {
         PoseStorage.x = currentPose.getX();
         PoseStorage.y = currentPose.getY();
         PoseStorage.headingDeg = Math.toDegrees(currentPose.getHeading());
+        PoseStorage.turretDeg = turret.getTurretPositionDegrees();
         PoseStorage.hasPose = true;
 
         double dx = targetX - currentPose.getX();
@@ -672,6 +683,7 @@ public class AutonBlue extends OpMode {
                 if (pathState == PathState.BACK) {
 
                     follower.followPath(backPath, true);
+                    shooter.setPower(0.0);
                 }
 
                 break;
@@ -684,6 +696,7 @@ public class AutonBlue extends OpMode {
             case BACK:
 
                 if (!follower.isBusy()) {
+                    shooter.setPower(0.0);
 
                     tagCheckTimer.reset();
 
@@ -701,7 +714,7 @@ public class AutonBlue extends OpMode {
 
             case CHECK_TAG_AFTER_FIRST:
 
-                if (tagCheckTimer.seconds() >= 3.0) {
+                if (tagCheckTimer.seconds() >= 2.0) {
                     sawTagAfterFirstShot = canSeeShootTag();
 
                     if (sawTagAfterFirstShot) {
@@ -732,6 +745,7 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case TURNONE:
+                shooter.setPower(0.0);
 
                 if (!stateInitialized) {
 
@@ -769,7 +783,7 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case DRIVETOGARDEN:
-
+                shooter.setPower(0.0);
                 if (!follower.isBusy()) {
                     intakeTimer.reset();
 
@@ -817,6 +831,7 @@ public class AutonBlue extends OpMode {
                         );
                     }
                 }
+                shooter.setPower(0.0);
 
                 break;
 
@@ -863,7 +878,7 @@ public class AutonBlue extends OpMode {
                         routeMessage =
                                 "done";
 
-                        setPathState(PathState.DONE);
+                        setPathState(PathState.DRIVE_TO_PARK);
 
                     } else {
 
@@ -948,7 +963,7 @@ public class AutonBlue extends OpMode {
 
                 runShootingSequence(
                         3,
-                        PathState.DONE,
+                        PathState.DRIVE_TO_PARK,
                         diffShotPose
                 );
 
@@ -1043,7 +1058,7 @@ public class AutonBlue extends OpMode {
                 (velocity / WHEEL_RADIUS_METERS)
                         * (60.0 / (2.0 * Math.PI));
 
-        return targetRPM * 2.05;
+        return targetRPM * 2.28;
     }
 
 

@@ -80,15 +80,19 @@ public class TurretMechanism {
         return kD;
     }
 
+    private double angleOffsetDeg = 0.0;
 
-    // Convert encoder ticks into turret degrees.
+    // Call after init() to declare what angle the turret is physically at right now.
+    public void setCurrentAngleDegrees(double degrees) {
+        angleOffsetDeg = degrees - rawAngleDegrees();
+    }
+
+    private double rawAngleDegrees() {
+        return (turret.getCurrentPosition() / TICKS_PER_TURRET_REV) * 360.0;
+    }
 
     public double getTurretPositionDegrees() {
-
-        return (
-                turret.getCurrentPosition() /
-                        TICKS_PER_TURRET_REV
-        ) * 360.0;
+        return rawAngleDegrees() + angleOffsetDeg;
     }
 
 

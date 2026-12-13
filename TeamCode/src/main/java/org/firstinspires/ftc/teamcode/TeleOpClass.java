@@ -37,6 +37,7 @@ public class TeleOpClass extends OpMode {
     // COMPRESSION SERVOS
     private Servo compressionLeft;
     private Servo compressionRight;
+    private Servo flowerServo;
 
     // =========================================================
 // COMPRESSION SERVO CONFIGURATION
@@ -47,20 +48,23 @@ public class TeleOpClass extends OpMode {
 
     private static final Servo.Direction COMPRESSION_RIGHT_DIRECTION =
             Servo.Direction.REVERSE;
+    private static final Servo.Direction FLOWER_DIRECTION = Servo.Direction.FORWARD;
 
     private static final double COMPRESSION_LEFT_POLLEN_POSITION = 1.0;
     private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
-    private static final double COMPRESSION_LEFT_NECTAR_POSITION = 0.8;
-    private static final double COMPRESSION_RIGHT_NECTAR_POSITION = 0.8;
+    private static final double COMPRESSION_LEFT_NECTAR_POSITION = 0.75;
+    private static final double COMPRESSION_RIGHT_NECTAR_POSITION = 0.75;
+    private static final double FLOWER_UP_POS = 1.0;
+    private static final double FLOWER_DOWN_POS = 0.4;
 
 
     // =========================================================
     // FIELD CONFIGURATION
     // =========================================================
 
-    private static final double TARGET_Y = 94.0;
+    private static final double TARGET_Y = 85.0;
 
-    private static final double TARGET_X_1 = 54.0;
+    private static final double TARGET_X_1 = 59.0;
     private static final double TARGET_X_2 = 85.0;
 
     private double targetX = TARGET_X_1;
@@ -74,8 +78,8 @@ public class TeleOpClass extends OpMode {
     static final double SHOOTING_ANGLE_RAD =
             Math.toRadians(SHOOTING_ANGLE_DEG);
 
-    static final double HIVE_HEIGHT = 63.0;
-    static final double SHOOTER_HEIGHT = 10.0;
+    static final double HIVE_HEIGHT = 55.0;
+    static final double SHOOTER_HEIGHT = 12.0;
 
     static final double WHEEL_RADIUS_METERS = 0.036;
     static final double TICKS_PER_REV = 28.0;
@@ -95,7 +99,9 @@ public class TeleOpClass extends OpMode {
     private boolean lastTState = false;
     private boolean lastYState = false;
     private boolean lastXState = false;
+    private boolean lastBState = false;
     private boolean pollen = true;
+    private boolean up = true;
 
     private double calculatedRPM = 0.0;
     private double actualRPM = 0.0;
@@ -115,6 +121,7 @@ public class TeleOpClass extends OpMode {
     private double targetFieldAngle = 0.0;
     private double desiredTurretAngle = 0.0;
     private double turretError = 0.0;
+    private double distance;
 
 
     // =========================================================
@@ -145,13 +152,18 @@ public class TeleOpClass extends OpMode {
                 "right_compression"
         );
 
+        flowerServo = hardwareMap.get(Servo.class,
+                "flower_puller");
+
         // Set servo directions
         compressionLeft.setDirection(COMPRESSION_LEFT_DIRECTION);
         compressionRight.setDirection(COMPRESSION_RIGHT_DIRECTION);
+        flowerServo.setDirection(FLOWER_DIRECTION);
 
         // Set normal pollen compression positions
         compressionLeft.setPosition(COMPRESSION_LEFT_POLLEN_POSITION);
         compressionRight.setPosition(COMPRESSION_RIGHT_POLLEN_POSITION);
+        flowerServo.setPosition(FLOWER_UP_POS);
 
 
         // SHOOTER
@@ -162,6 +174,7 @@ public class TeleOpClass extends OpMode {
 
         shooter.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         PIDFCoefficients flywheelPIDF =
                 new PIDFCoefficients(
@@ -225,15 +238,28 @@ public class TeleOpClass extends OpMode {
 
     @Override
     public void start() {
-        pinpoint.setPosition(
-                new Pose2D(
-                        DistanceUnit.INCH,
-                        3,
-                        94,
-                        AngleUnit.RADIANS,
-                        0
-                )
-        );
+        if (PoseStorage.hasPose) {
+            pinpoint.setPosition(
+                    new Pose2D(
+                            DistanceUnit.INCH,
+                            PoseStorage.x,
+                            PoseStorage.y,
+                            AngleUnit.RADIANS,
+                            Math.toRadians(PoseStorage.headingDeg)
+                    )
+            );
+            turret.setCurrentAngleDegrees(PoseStorage.turretDeg);
+        } else {
+            pinpoint.setPosition(
+                    new Pose2D(
+                            DistanceUnit.INCH,
+                            104,
+                            130,
+                            AngleUnit.RADIANS,
+                            Math.toRadians(180)
+                    )
+            );
+        }
 
         pinpoint.update();
         currentPose = pinpoint.getPosition();
@@ -288,6 +314,19 @@ public class TeleOpClass extends OpMode {
         }
 
         lastXState = gamepad1.x;
+
+        // flower intake
+        if (gamepad1.b && !lastBState) {
+            if (up) {
+                up = false;
+                flowerServo.setPosition(FLOWER_DOWN_POS);
+            } else {
+                up = true;
+                flowerServo.setPosition(FLOWER_UP_POS);
+            }
+        }
+
+        lastBState = gamepad1.b;
 
 
         // =====================================================
@@ -460,6 +499,7 @@ public class TeleOpClass extends OpMode {
                 "%.2f",
                 actualRPM
         );
+        telemetry.addData("distance", distance);
 
         telemetry.addLine("===== TARGET =====");
 
@@ -507,6 +547,8 @@ public class TeleOpClass extends OpMode {
         double shootX =
                 0.0254 * Math.hypot(dx, dy);
 
+        distance = Math.hypot(dx, dy);
+
         double deltaY =
                 (HIVE_HEIGHT - SHOOTER_HEIGHT) * 0.0254;
 
@@ -533,9 +575,9 @@ public class TeleOpClass extends OpMode {
                         (60.0 / (2.0 * Math.PI));
 
         if (pollen) {
-            return targetRPM * 2.12;
+            return targetRPM * 2.3;
         } else {
-            return targetRPM * 2.35;
+            return targetRPM * 2.6;
         }
     }
 
