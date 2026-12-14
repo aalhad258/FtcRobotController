@@ -28,7 +28,7 @@ public class TurretMechanism {
     private double power = 0.0;
 
     private static final double MAX_POWER = 0.60;
-    private static final double ANGLE_TOLERANCE = 0.5;
+    private static final double ANGLE_TOLERANCE = 1;
 
     private final ElapsedTime timer = new ElapsedTime();
 

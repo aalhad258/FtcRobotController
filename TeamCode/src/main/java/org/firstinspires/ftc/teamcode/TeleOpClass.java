@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -11,12 +12,16 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
+import org.firstinspires.ftc.teamcode.mechanism.AprilTagLimelight;
 
 import org.firstinspires.ftc.teamcode.mechanism.Drive;
 import org.firstinspires.ftc.teamcode.mechanism.TurretMechanism;
 import org.firstinspires.ftc.teamcode.mechanism.PoseStorage;
 
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 @TeleOp(name = "TeleOp Class")
 public class TeleOpClass extends OpMode {
@@ -26,8 +31,13 @@ public class TeleOpClass extends OpMode {
     // =========================================================
 
     private Drive drive = new Drive();
+    private final AprilTagLimelight atlimelight =
+            new AprilTagLimelight();
 
-    private org.firstinspires.ftc.teamcode.mechanism.DcMotor intake =
+    private org.firstinspires.ftc.teamcode.mechanism.DcMotor intake1 =
+            new org.firstinspires.ftc.teamcode.mechanism.DcMotor();
+
+    private org.firstinspires.ftc.teamcode.mechanism.DcMotor intake2 =
             new org.firstinspires.ftc.teamcode.mechanism.DcMotor();
 
     private DcMotorEx shooter;
@@ -52,20 +62,21 @@ public class TeleOpClass extends OpMode {
 
     private static final double COMPRESSION_LEFT_POLLEN_POSITION = 1.0;
     private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
-    private static final double COMPRESSION_LEFT_NECTAR_POSITION = 0.75;
-    private static final double COMPRESSION_RIGHT_NECTAR_POSITION = 0.75;
+    private static final double COMPRESSION_LEFT_NECTAR_POSITION = 0.8;
+    private static final double COMPRESSION_RIGHT_NECTAR_POSITION = 0.8;
     private static final double FLOWER_UP_POS = 1.0;
     private static final double FLOWER_DOWN_POS = 0.4;
+    double lastCanSee;
 
 
     // =========================================================
     // FIELD CONFIGURATION
     // =========================================================
 
-    private static final double TARGET_Y = 85.0;
+    private static final double TARGET_Y = 86.0;
 
-    private static final double TARGET_X_1 = 59.0;
-    private static final double TARGET_X_2 = 85.0;
+    private static final double TARGET_X_1 = 61.0;
+    private static final double TARGET_X_2 = 83.0;
 
     private double targetX = TARGET_X_1;
 
@@ -95,6 +106,7 @@ public class TeleOpClass extends OpMode {
     // =========================================================
 
     private boolean shooterActive = false;
+    private ElapsedTime OpModeTimer;
 
     private boolean lastTState = false;
     private boolean lastYState = false;
@@ -136,7 +148,8 @@ public class TeleOpClass extends OpMode {
 
 
         // INTAKE
-        intake.init(hardwareMap, "intake");
+        intake1.init(hardwareMap, "intake1");
+        intake2.init(hardwareMap, "intake2");
 
         // =====================================================
 // COMPRESSION SERVOS
@@ -154,6 +167,8 @@ public class TeleOpClass extends OpMode {
 
         flowerServo = hardwareMap.get(Servo.class,
                 "flower_puller");
+
+        atlimelight.init(hardwareMap, 0);
 
         // Set servo directions
         compressionLeft.setDirection(COMPRESSION_LEFT_DIRECTION);
@@ -231,6 +246,26 @@ public class TeleOpClass extends OpMode {
         telemetry.update();
     }
 
+    private boolean canSeeShootTagClose() {
+
+        // Blue far-side CELL tags.
+        // This tracks the initially upward-facing CELL only.
+        return (atlimelight.hasTag(42)
+                || atlimelight.hasTag(43)
+                || atlimelight.hasTag(44)
+                || atlimelight.hasTag(45));
+    }
+
+    private boolean canSeeShootTagFar() {
+
+        // Blue far-side CELL tags.
+        // This tracks the initially upward-facing CELL only.
+        return (atlimelight.hasTag(38)
+                || atlimelight.hasTag(39)
+                || atlimelight.hasTag(40)
+                || atlimelight.hasTag(41));
+    }
+
 
     // =========================================================
     // START
@@ -238,6 +273,7 @@ public class TeleOpClass extends OpMode {
 
     @Override
     public void start() {
+        atlimelight.start();
         if (PoseStorage.hasPose) {
             pinpoint.setPosition(
                     new Pose2D(
@@ -263,6 +299,8 @@ public class TeleOpClass extends OpMode {
 
         pinpoint.update();
         currentPose = pinpoint.getPosition();
+
+        OpModeTimer = new ElapsedTime();
     }
 
 
@@ -275,6 +313,8 @@ public class TeleOpClass extends OpMode {
 
         // UPDATE PINPOINT
         pinpoint.update();
+
+        atlimelight.update();
 
         currentPose = pinpoint.getPosition();
 
@@ -333,16 +373,53 @@ public class TeleOpClass extends OpMode {
         // AUTOMATIC TURRET ALIGNMENT
         // =====================================================
 
-        double dx = targetX - (robotX + (Math.cos(Math.toRadians(robotHeading)) * 5));
-        double dy = TARGET_Y - (robotY + (Math.sin(Math.toRadians(robotHeading)) * 5));
+        double desiredTurret = 0;
+        boolean sawtag = false;
 
-        double fieldAngle = Math.toDegrees(Math.atan2(dy, dx));
-        double desiredTurret = fieldAngle - currentPose.getHeading(AngleUnit.DEGREES);
+        if (targetX == TARGET_X_1) {
+            if (canSeeShootTagClose() || ((OpModeTimer.seconds() - lastCanSee) < 2)) {
+                lastCanSee = OpModeTimer.seconds();
+                LLResult llr = atlimelight.getResult();
+                if (llr != null && llr.isValid()) {
+                    for (LLResultTypes.FiducialResult tag : llr.getFiducialResults()) {
+                        if (tag.getFiducialId() == 43) {
+                            sawtag = true;
+                            double tx = tag.getTargetXDegrees();
+                            double base = turret.getTurretPositionDegrees();
+                            desiredTurret = base - tx;
+                        }
+                    }
+                }
+            }
+        } else {
+            if (canSeeShootTagFar()  || ((OpModeTimer.seconds() - lastCanSee) < 2)) {
+                lastCanSee = OpModeTimer.seconds();
+                LLResult llr = atlimelight.getResult();
+                if (llr != null && llr.isValid()) {
+                    for (LLResultTypes.FiducialResult tag : llr.getFiducialResults()) {
+                        if (tag.getFiducialId() == 39) {
+                            sawtag = true;
+                            double tx = tag.getTargetXDegrees();
+                            double base = turret.getTurretPositionDegrees();
+                            desiredTurret = base - tx;
+                        }
+                    }
+                }
+            }
+        }
 
-        // normalize to -180..180
-        desiredTurret = Math.toDegrees(Math.atan2(
-                Math.sin(Math.toRadians(desiredTurret)),
-                Math.cos(Math.toRadians(desiredTurret))));
+        if (!sawtag) {
+            double dx = targetX - currentPose.getX(DistanceUnit.INCH);
+            double dy = TARGET_Y - currentPose.getY(DistanceUnit.INCH);
+
+            double fieldAngle = Math.toDegrees(Math.atan2(dy, dx));
+            desiredTurret = fieldAngle - currentPose.getHeading(AngleUnit.DEGREES);
+
+            // normalize to -180..180
+            desiredTurret = Math.toDegrees(Math.atan2(
+                    Math.sin(Math.toRadians(desiredTurret)),
+                    Math.cos(Math.toRadians(desiredTurret))));
+        }
 
         // Turret travel limit (degrees from center, left/right)
         final double TURRET_LIMIT_DEG = 90.0;
@@ -357,6 +434,7 @@ public class TeleOpClass extends OpMode {
         }
 
         turret.update(commandedTurret);
+        double turretErrorDeg = desiredTurret - turret.getTurretPositionDegrees();
 
 
         // =====================================================
@@ -380,15 +458,18 @@ public class TeleOpClass extends OpMode {
 
         if (gamepad1.right_bumper) {
 
-            intake.setMotorSpeed(1.0);
+            intake1.setMotorSpeed(1.0);
+            intake2.setMotorSpeed(1.0);
 
         } else if (gamepad1.right_trigger_pressed) {
 
-            intake.setMotorSpeed(-1.0);
+            intake1.setMotorSpeed(-1.0);
+            intake2.setMotorSpeed(-1.0);
 
         } else {
 
-            intake.setMotorSpeed(0.0);
+            intake1.setMotorSpeed(0.0);
+            intake2.setMotorSpeed(0.0);
         }
 
 
@@ -472,10 +553,13 @@ public class TeleOpClass extends OpMode {
                 turret.getTurretPositionDegrees()
         );
 
+        telemetry.addData("see close", canSeeShootTagClose());
+        telemetry.addData("see far", canSeeShootTagFar());
+
         telemetry.addData(
                 "Turret Error",
                 "%.2f deg",
-                turretError
+                turretErrorDeg
         );
 
         telemetry.addData("Turret kP", turret.getKP());
@@ -575,9 +659,9 @@ public class TeleOpClass extends OpMode {
                         (60.0 / (2.0 * Math.PI));
 
         if (pollen) {
-            return targetRPM * 2.3;
+            return targetRPM * 2.35;
         } else {
-            return targetRPM * 2.6;
+            return targetRPM * 2.5;
         }
     }
 
@@ -591,7 +675,8 @@ public class TeleOpClass extends OpMode {
 
         drive.setPower(0, 0, 0, 0);
 
-        intake.setMotorSpeed(0);
+        intake1.setMotorSpeed(0);
+        intake2.setMotorSpeed(0);
 
         shooter.setPower(0);
 
