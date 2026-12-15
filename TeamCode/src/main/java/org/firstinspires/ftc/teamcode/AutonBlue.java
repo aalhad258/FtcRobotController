@@ -583,51 +583,16 @@ public class AutonBlue extends OpMode {
         PoseStorage.turretDeg = turret.getTurretPositionDegrees();
         PoseStorage.hasPose = true;
 
-        double desiredTurret = 0;
-        boolean sawtag = false;
+        double dx = targetX - currentPose.getX();
+        double dy = TARGET_Y - currentPose.getY();
 
-        if (targetX == TARGET_X_CLOSE) {
-            if (canSeeShootTagClose()) {
-                LLResult llr = atlimelight.getResult();
-                if (llr != null && llr.isValid()) {
-                    for (LLResultTypes.FiducialResult tag : llr.getFiducialResults()) {
-                        if (tag.getFiducialId() == 43) {
-                            sawtag = true;
-                            double tx = tag.getTargetXDegrees();
-                            double base = turret.getTurretPositionDegrees();
-                            desiredTurret = base - tx;
-                        }
-                    }
-                }
-            }
-        } else {
-            if (canSeeShootTagFar()) {
-                LLResult llr = atlimelight.getResult();
-                if (llr != null && llr.isValid()) {
-                    for (LLResultTypes.FiducialResult tag : llr.getFiducialResults()) {
-                        if (tag.getFiducialId() == 39) {
-                            sawtag = true;
-                            double tx = tag.getTargetXDegrees();
-                            double base = turret.getTurretPositionDegrees();
-                            desiredTurret = base - tx;
-                        }
-                    }
-                }
-            }
-        }
+        double fieldAngle = Math.toDegrees(Math.atan2(dy, dx));
+        double desiredTurret = fieldAngle - Math.toDegrees(currentPose.getHeading());
 
-        if (!sawtag) {
-            double dx = targetX - currentPose.getX();
-            double dy = TARGET_Y - currentPose.getY();
-
-            double fieldAngle = Math.toDegrees(Math.atan2(dy, dx));
-            desiredTurret = fieldAngle - Math.toDegrees(currentPose.getHeading());
-
-            // normalize to -180..180
-            desiredTurret = Math.toDegrees(Math.atan2(
-                    Math.sin(Math.toRadians(desiredTurret)),
-                    Math.cos(Math.toRadians(desiredTurret))));
-        }
+        // normalize to -180..180
+        desiredTurret = Math.toDegrees(Math.atan2(
+                Math.sin(Math.toRadians(desiredTurret)),
+                Math.cos(Math.toRadians(desiredTurret))));
 
         // Turret travel limit (degrees from center, left/right)
         final double TURRET_LIMIT_DEG = 90.0;
