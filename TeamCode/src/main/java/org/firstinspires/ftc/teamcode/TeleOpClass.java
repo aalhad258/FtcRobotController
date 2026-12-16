@@ -12,7 +12,6 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
-import org.firstinspires.ftc.teamcode.mechanism.AprilTagWebcam;
 import org.firstinspires.ftc.teamcode.mechanism.Drive;
 import org.firstinspires.ftc.teamcode.mechanism.TurretMechanism;
 import org.firstinspires.ftc.teamcode.mechanism.PoseStorage;
@@ -94,8 +93,7 @@ public class TeleOpClass extends OpMode {
     static final double FLYWHEEL_I = 0.0;
     static final double FLYWHEEL_D = 0.5;
     static final double FLYWHEEL_F = 13.4;
-    private AprilTagWebcam atWebcam =
-            new AprilTagWebcam();
+
 
 
     // =========================================================
@@ -147,8 +145,6 @@ public class TeleOpClass extends OpMode {
 
         // DRIVE
         drive.init(hardwareMap);
-
-        atWebcam.init(hardwareMap);
 
 
         // INTAKE
@@ -219,8 +215,8 @@ public class TeleOpClass extends OpMode {
         );
 
         pinpoint.setOffsets(
-                5,
-                7,
+                6.75,
+                8,
                 DistanceUnit.INCH
         );
 
@@ -282,26 +278,6 @@ public class TeleOpClass extends OpMode {
         currentPose = pinpoint.getPosition();
 
         OpModeTimer = new ElapsedTime();
-    }
-
-    private boolean canSeeShootTagClose() {
-
-        return (
-                atWebcam.hasTag(42)
-                        || atWebcam.hasTag(43)
-                        || atWebcam.hasTag(44)
-                        || atWebcam.hasTag(45)
-        );
-    }
-
-    private boolean canSeeShootTagFar() {
-
-        return (
-                atWebcam.hasTag(38)
-                        || atWebcam.hasTag(39)
-                        || atWebcam.hasTag(40)
-                        || atWebcam.hasTag(41)
-        );
     }
 
 
@@ -371,11 +347,6 @@ public class TeleOpClass extends OpMode {
         // =====================================================
         // AUTOMATIC TURRET ALIGNMENT
         // =====================================================
-        if (targetX == TARGET_X_1) {
-            if (canSeeShootTagClose()) {
-
-            }
-        }
 
         double dx = targetX - currentPose.getX(DistanceUnit.INCH);
         double dy = TARGET_Y - currentPose.getY(DistanceUnit.INCH);

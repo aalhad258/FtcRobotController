@@ -207,7 +207,7 @@ public class AutonBlue extends OpMode {
             new Pose(3, 104, Math.toRadians(90));
 
     private final Pose gardenPose =
-            new Pose(5, 126, Math.toRadians(90));
+            new Pose(5, 130, Math.toRadians(90));
 
     private final Pose diffCornerPose =
             new Pose(
