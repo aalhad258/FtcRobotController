@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.geometry.BezierLine;
 import com.pedropathing.geometry.Pose;
+import com.pedropathing.paths.Path;
 import com.pedropathing.paths.PathChain;
 
 import com.qualcomm.hardware.limelightvision.LLResult;
@@ -146,6 +147,10 @@ public class AutonBlue extends OpMode {
     // Motor powers
     static final double INTAKE_POWER = -1.0;
 
+    static final double FLOWER_DOWN = 0.4;
+
+    private boolean fourthShot;
+
 
     // =========================================================
     // AUTONOMOUS STATES
@@ -167,17 +172,16 @@ public class AutonBlue extends OpMode {
 
         CHECK_TAG,
         DRIVEBACK,
-
+        FLOWER_BACK,
         SHOOT_SECOND,
-
         RECHECK_TAG,
-        INTAKE,
-        FARSHOT,
-
+        DRIVE_TO_FLOWER,
+        INTAKE_FLOWER,
+        WAIT_INTAKE,
+        BACK_TO_SHOOT,
+        OTHER_SIDE,
         DIFF_SHOT,
-
         DIFF_DOWN,
-
         SHOOT_THIRD,
         DRIVE_TO_PARK,
         PARK,
@@ -230,6 +234,20 @@ public class AutonBlue extends OpMode {
                     Math.toRadians(180)
             );
 
+    private final Pose flowerBackPose =
+            new Pose (
+                    48,
+                    120,
+                    Math.toRadians(90)
+            );
+
+    private final Pose flowerPose =
+            new Pose (
+                    48,
+                    124,
+                    Math.toRadians(90)
+            );
+
 
     // =========================================================
     // PATHS
@@ -239,9 +257,13 @@ public class AutonBlue extends OpMode {
     private PathChain backPath;
     private PathChain gardenPath;
     private PathChain gardenBackPath;
-    private PathChain gardenPathTwo;
     private PathChain gardenToDiffPath;
     private PathChain diffDownPath;
+    private PathChain toFlower;
+    private PathChain intakeFlower;
+    private PathChain flowerBack;
+    private PathChain backToShoot;
+    private PathChain farShot;
 
     private PathChain toPark;
 
@@ -310,6 +332,56 @@ public class AutonBlue extends OpMode {
                 .setConstantHeadingInterpolation(
                         Math.toRadians(180)
                 )
+                .build();
+
+        toFlower = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                startOnePose,
+                                flowerBackPose
+                        )
+                )
+                .setLinearHeadingInterpolation(startOnePose.getHeading(), flowerBackPose.getHeading())
+                .build();
+
+        intakeFlower = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                flowerBackPose,
+                                flowerPose
+                        )
+                )
+                .setConstantHeadingInterpolation(flowerPose.getHeading())
+                .build();
+
+        flowerBack = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                flowerPose,
+                                flowerBackPose
+                        )
+                )
+                .setConstantHeadingInterpolation(flowerPose.getHeading())
+                .build();
+
+        backToShoot = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                flowerBackPose,
+                                startOnePose
+                        )
+                )
+                .setLinearHeadingInterpolation(flowerBackPose.getHeading(), startOnePose.getHeading())
+                .build();
+
+        farShot = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                flowerBackPose,
+                                diffCornerPose
+                        )
+                )
+                .setLinearHeadingInterpolation(flowerBackPose.getHeading(), diffCornerPose.getHeading())
                 .build();
     }
 
@@ -903,9 +975,7 @@ public class AutonBlue extends OpMode {
                                 "Tag STILL visible after shot #2";
 
                         routeMessage =
-                                "done";
-
-                        setPathState(PathState.DRIVE_TO_PARK);
+                                "to flower";
 
                     } else {
 
@@ -913,37 +983,76 @@ public class AutonBlue extends OpMode {
                                 "Tag no longer visible after shot #2";
 
                         routeMessage =
-                                "Intake";
-
-                        setPathState(PathState.INTAKE);
-                        intake1.setMotorSpeed(INTAKE_POWER);
-                        intake2.setMotorSpeed(INTAKE_POWER);
+                                "to flower";
+                    }
+                    if (fourthShot) {
+                        setPathState(PathState.DRIVE_TO_PARK);
+                    } else {
+                        setPathState(PathState.DRIVE_TO_FLOWER);
+                        pathTimer.reset();
+                        follower.followPath(toFlower);
                     }
                 }
 
                 break;
 
-            case INTAKE:
-                gardenPathTwo = follower.pathBuilder()
-                        .addPath(new BezierLine(startOnePose, gardenPose))
-                        .setLinearHeadingInterpolation(
-                                currentPose.getHeading(),
-                                gardenPose.getHeading()
-                        )
-                        .build();
-                pathTimer.reset();
-                follower.followPath(gardenPathTwo);
-                setPathState(PathState.FARSHOT);
+            case DRIVE_TO_FLOWER:
+                if (!follower.isBusy() || (pathTimer.seconds() > 5)) {
+                    flowerServo.setPosition(FLOWER_DOWN);
+                    intake1.setMotorSpeed(INTAKE_POWER);
+                    intake2.setMotorSpeed(INTAKE_POWER);
+                    follower.followPath(intakeFlower);
+                    pathTimer.reset();
+                    setPathState(PathState.INTAKE_FLOWER);
+                }
                 break;
 
-            case FARSHOT:
-                if (!follower.isBusy() || (pathTimer.seconds() > 5.0)) {
-                    setPathState(PathState.DIFF_SHOT);
+            case INTAKE_FLOWER:
+                if (!follower.isBusy() || (pathTimer.seconds() > 3.0)) {
+                    intakeTimer.reset();
+                    setPathState(PathState.WAIT_INTAKE);
+                }
+
+                break;
+
+            case WAIT_INTAKE:
+                if (intakeTimer.seconds() > 3.0) {
+                    follower.followPath(flowerBack);
                     pathTimer.reset();
-                    follower.followPath(
-                            gardenToDiffPath,
-                            true
-                    );
+                    setPathState(PathState.FLOWER_BACK);
+                    intake1.setMotorSpeed(0);
+                    intake2.setMotorSpeed(0);
+                }
+                break;
+
+            case FLOWER_BACK:
+                if (!follower.isBusy() || (pathTimer.seconds() > 2.0)) {
+                    flowerServo.setPosition(FLOWER_UP_POS);
+                    if (sawTagAfterSecondShot) {
+                        follower.followPath(backToShoot);
+                        pathTimer.reset();
+                        setPathState(PathState.BACK_TO_SHOOT);
+                    } else {
+                        follower.followPath(farShot);
+                        setPathState(PathState.OTHER_SIDE);
+                    }
+                    pathTimer.reset();
+                }
+                break;
+
+            case BACK_TO_SHOOT:
+                runShootingSequence(4, PathState.RECHECK_TAG, startOnePose);
+                if (!follower.isBusy() || (pathTimer.seconds() > 4.0)) {
+                    setPathState(PathState.SHOOT_SECOND);
+                    fourthShot = true;
+                }
+
+                break;
+
+            case OTHER_SIDE:
+                if (!follower.isBusy() || (pathTimer.seconds() > 4.0)) {
+                    setPathState(PathState.DIFF_DOWN);
+                    fourthShot = true;
                 }
 
                 break;
