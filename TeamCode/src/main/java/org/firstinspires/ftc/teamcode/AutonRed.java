@@ -3,11 +3,14 @@ package org.firstinspires.ftc.teamcode;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.geometry.BezierLine;
 import com.pedropathing.geometry.Pose;
+import com.pedropathing.paths.Path;
 import com.pedropathing.paths.PathChain;
 
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
@@ -17,6 +20,7 @@ import org.firstinspires.ftc.teamcode.mechanism.DcMotor;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.mechanism.TurretMechanism;
 import org.firstinspires.ftc.teamcode.mechanism.PoseStorage;
+import com.qualcomm.robotcore.hardware.Servo;
 
 @Autonomous
 public class AutonRed extends OpMode {
@@ -27,7 +31,8 @@ public class AutonRed extends OpMode {
 
     private Follower follower;
 
-    private DcMotor intake = new DcMotor();
+    private DcMotor intake1 = new DcMotor();
+    private DcMotor intake2 = new DcMotor();
     private DcMotorEx shooter;
 
     private final AprilTagLimelight atlimelight =
@@ -35,10 +40,34 @@ public class AutonRed extends OpMode {
 
     private ElapsedTime shootTimer;
     private ElapsedTime tagCheckTimer;
+    private ElapsedTime intakeTimer;
+    private ElapsedTime opModeTimer;
+    private ElapsedTime pathTimer;
 
     private Pose currentPose;
 
+    // COMPRESSION SERVOS
+    private Servo compressionLeft;
+    private Servo compressionRight;
+    private Servo flowerServo;
+    // =========================================================
+// COMPRESSION SERVO CONFIGURATION
+// =========================================================
+
+    private static final Servo.Direction COMPRESSION_LEFT_DIRECTION =
+            Servo.Direction.FORWARD;
+
+    private static final Servo.Direction COMPRESSION_RIGHT_DIRECTION =
+            Servo.Direction.REVERSE;
+    private static final Servo.Direction FLOWER_DIRECTION = Servo.Direction.FORWARD;
+    private static final double FLOWER_UP_POS = 1.0;
+    private static final double FLOWER_DOWN_POS = 0.4;
+
+    private static final double COMPRESSION_LEFT_POLLEN_POSITION = 1.0;
+    private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
+
     private boolean feedingStarted = false;
+    private boolean shootingInitialization = false;
 
     // Telemetry
     private String shotMessage = "";
@@ -67,14 +96,14 @@ public class AutonRed extends OpMode {
     // Y = horizontal
     // =========================================================
 
-    static final double Y = 94;
+    static final double Y = 86;
 
     static final double FIELD_SIZE_IN = 144.0;
 
-    static final double SHOOT_X = 13.0;
+    static final double SHOOT_X = 8.0;
 
     static final double DIFF_SHOT_X =
-            FIELD_SIZE_IN - SHOOT_X - 10; // 131.0
+            FIELD_SIZE_IN - 10.0;
 
 
     // =========================================================
@@ -83,23 +112,23 @@ public class AutonRed extends OpMode {
 
     // Current working target coordinates.
     // Verify these against the actual center of the Hive opening.
-    static final double TARGET_X_CLOSE = 54.0;
-    static final double TARGET_X_FAR = 89.0;
+    static final double TARGET_X_CLOSE = 61.0;
+    static final double TARGET_X_FAR = 83.0;
     private double targetX = TARGET_X_CLOSE;
     static final double TARGET_Y = Y;
 
     // Current assumed launch angle.
-    static final double SHOOTING_ANGLE_DEG = 65;
+    static final double SHOOTING_ANGLE_DEG = 65.8;
 
     static final double SHOOTING_ANGLE_RAD =
             Math.toRadians(SHOOTING_ANGLE_DEG);
 
     // Approximate opening center:
     // (53.5 + 65.6) / 2 = 59.55 inches
-    static final double HIVE_HEIGHT = 63.0;
+    static final double HIVE_HEIGHT = 55.0;
 
-    // Your assumed shooter exit height
-    static final double SHOOTER_HEIGHT = 10.0;
+    // assumed shooter exit height
+    static final double SHOOTER_HEIGHT = 12.0;
 
     // Current wheel assumptions
     static final double WHEEL_RADIUS_METERS = 0.036;
@@ -107,19 +136,23 @@ public class AutonRed extends OpMode {
     static final double TICKS_PER_REV = 28.0;
 
     // Shooter PIDF
-    static final double FLYWHEEL_P = 2.0;
+    static final double FLYWHEEL_P = 8.0;
     static final double FLYWHEEL_I = 0.0;
     static final double FLYWHEEL_D = 0.5;
-    static final double FLYWHEEL_F = 14.1;
+    static final double FLYWHEEL_F = 12.9;
 
     // Shooting timings
-    static final double SHOOTER_SPINUP_SECONDS = 1.5;
+    static final double SHOOTER_SPINUP_SECONDS = 3.0;
     static final double FEED_SECONDS = 3.0;
 
     // Motor powers
     static final double INTAKE_POWER = -1.0;
 
-    private boolean turretInRange;
+    static final double FLOWER_DOWN = 0.4;
+
+    private boolean fourthShot;
+
+    VoltageSensor battery;
 
 
     // =========================================================
@@ -142,18 +175,19 @@ public class AutonRed extends OpMode {
 
         CHECK_TAG,
         DRIVEBACK,
-
+        FLOWER_BACK,
         SHOOT_SECOND,
-
         RECHECK_TAG,
-        INTAKE,
-        FARSHOT,
-
+        DRIVE_TO_FLOWER,
+        INTAKE_FLOWER,
+        WAIT_INTAKE,
+        BACK_TO_SHOOT,
+        OTHER_SIDE,
         DIFF_SHOT,
-
         DIFF_DOWN,
-
         SHOOT_THIRD,
+        DRIVE_TO_PARK,
+        PARK,
 
         DONE
     }
@@ -168,24 +202,24 @@ public class AutonRed extends OpMode {
     // =========================================================
 
     private final Pose startPose =
-            new Pose(8, Y, Math.toRadians(0));
+            new Pose(3, 104, Math.toRadians(0));
 
     private final Pose shootPose =
-            new Pose(SHOOT_X, Y, Math.toRadians(0));
+            new Pose(SHOOT_X, 104, Math.toRadians(0));
 
     private final Pose startOnePose =
-            new Pose(8, Y, Math.toRadians(0));
+            new Pose(3, 104, Math.toRadians(0));
 
     private final Pose startTwoPose =
-            new Pose(8, Y, Math.toRadians(90));
+            new Pose(3, 104, Math.toRadians(90));
 
     private final Pose gardenPose =
-            new Pose(0, 135, Math.toRadians(90));
+            new Pose(5, 130, Math.toRadians(90));
 
     private final Pose diffCornerPose =
             new Pose(
                     DIFF_SHOT_X,
-                    120,
+                    105,
                     Math.toRadians(0)
             );
 
@@ -194,6 +228,27 @@ public class AutonRed extends OpMode {
                     DIFF_SHOT_X,
                     Y,
                     Math.toRadians(180)
+            );
+
+    private final Pose parkPose =
+            new Pose(
+                    104,
+                    130,
+                    Math.toRadians(180)
+            );
+
+    private final Pose flowerBackPose =
+            new Pose (
+                    48,
+                    110,
+                    Math.toRadians(90)
+            );
+
+    private final Pose flowerPose =
+            new Pose (
+                    48,
+                    124,
+                    Math.toRadians(90)
             );
 
 
@@ -205,9 +260,15 @@ public class AutonRed extends OpMode {
     private PathChain backPath;
     private PathChain gardenPath;
     private PathChain gardenBackPath;
-    private PathChain gardenPathTwo;
     private PathChain gardenToDiffPath;
     private PathChain diffDownPath;
+    private PathChain toFlower;
+    private PathChain intakeFlower;
+    private PathChain flowerBack;
+    private PathChain backToShoot;
+    private PathChain farShot;
+
+    private PathChain toPark;
 
 
     // =========================================================
@@ -275,6 +336,56 @@ public class AutonRed extends OpMode {
                         Math.toRadians(180)
                 )
                 .build();
+
+        toFlower = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                startOnePose,
+                                flowerBackPose
+                        )
+                )
+                .setLinearHeadingInterpolation(startOnePose.getHeading(), flowerBackPose.getHeading())
+                .build();
+
+        intakeFlower = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                flowerBackPose,
+                                flowerPose
+                        )
+                )
+                .setConstantHeadingInterpolation(flowerPose.getHeading())
+                .build();
+
+        flowerBack = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                flowerPose,
+                                flowerBackPose
+                        )
+                )
+                .setConstantHeadingInterpolation(flowerPose.getHeading())
+                .build();
+
+        backToShoot = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                flowerBackPose,
+                                startOnePose
+                        )
+                )
+                .setLinearHeadingInterpolation(flowerBackPose.getHeading(), startOnePose.getHeading())
+                .build();
+
+        farShot = follower.pathBuilder()
+                .addPath(
+                        new BezierLine(
+                                flowerBackPose,
+                                diffCornerPose
+                        )
+                )
+                .setLinearHeadingInterpolation(flowerBackPose.getHeading(), diffCornerPose.getHeading())
+                .build();
     }
 
 
@@ -287,10 +398,40 @@ public class AutonRed extends OpMode {
         PoseStorage.hasPose = false;
 
         // Initialize intake
-        intake.init(hardwareMap, "intake");
+        intake1.init(hardwareMap, "intake1");
+        intake2.init(hardwareMap, "intake2");
+
+        // =====================================================
+// COMPRESSION SERVOS
+// =====================================================
+
+        compressionLeft = hardwareMap.get(
+                Servo.class,
+                "left_compression"
+        );
+
+        compressionRight = hardwareMap.get(
+                Servo.class,
+                "right_compression"
+        );
+
+        flowerServo = hardwareMap.get(Servo.class,
+                "flower_puller");
+
+// Set servo directions
+        compressionLeft.setDirection(COMPRESSION_LEFT_DIRECTION);
+        compressionRight.setDirection(COMPRESSION_RIGHT_DIRECTION);
+        flowerServo.setDirection(FLOWER_DIRECTION);
+
+// Set normal pollen compression positions
+        compressionLeft.setPosition(COMPRESSION_LEFT_POLLEN_POSITION);
+        compressionRight.setPosition(COMPRESSION_RIGHT_POLLEN_POSITION);
+        flowerServo.setPosition(FLOWER_UP_POS);
 
         // Initialize Limelight
         atlimelight.init(hardwareMap, 0);
+
+        battery = hardwareMap.get(VoltageSensor.class, "Control Hub");
 
         // Initialize PedroPathing
         follower = Constants.createFollower(hardwareMap);
@@ -301,6 +442,8 @@ public class AutonRed extends OpMode {
 
         shootTimer = new ElapsedTime();
         tagCheckTimer = new ElapsedTime();
+        intakeTimer = new ElapsedTime();
+        pathTimer = new ElapsedTime();
 
         turret = new TurretMechanism();
         turret.init(hardwareMap);
@@ -320,6 +463,7 @@ public class AutonRed extends OpMode {
                 com.qualcomm.robotcore.hardware.DcMotor.RunMode
                         .RUN_USING_ENCODER
         );
+        shooter.setZeroPowerBehavior(com.qualcomm.robotcore.hardware.DcMotor.ZeroPowerBehavior.BRAKE);
 
         PIDFCoefficients flywheelPIDF =
                 new PIDFCoefficients(
@@ -337,7 +481,8 @@ public class AutonRed extends OpMode {
 
         shooter.setVelocity(0);
 
-        intake.setMotorSpeed(0);
+        intake1.setMotorSpeed(0);
+        intake2.setMotorSpeed(0);
 
         setPathState(PathState.DRIVE);
 
@@ -347,6 +492,7 @@ public class AutonRed extends OpMode {
 
     @Override
     public void start() {
+        opModeTimer = new ElapsedTime();
         atlimelight.start();
     }
 
@@ -367,7 +513,7 @@ public class AutonRed extends OpMode {
     // TAG HELPERS
     // =========================================================
 
-    private boolean canSeeShootTag() {
+    private boolean canSeeShootTagClose() {
 
         // Blue far-side CELL tags.
         // This tracks the initially upward-facing CELL only.
@@ -375,6 +521,16 @@ public class AutonRed extends OpMode {
                 || atlimelight.hasTag(35)
                 || atlimelight.hasTag(36)
                 || atlimelight.hasTag(37));
+    }
+
+    private boolean canSeeShootTagFar() {
+
+        // Blue far-side CELL tags.
+        // This tracks the initially upward-facing CELL only.
+        return (atlimelight.hasTag(30)
+                || atlimelight.hasTag(31)
+                || atlimelight.hasTag(32)
+                || atlimelight.hasTag(33));
     }
 
 
@@ -398,31 +554,41 @@ public class AutonRed extends OpMode {
 
     private void runShootingSequence(
             int shotNumber,
-            PathState nextState
+            PathState nextState, Pose pose
     ) {
 
         // PHASE 1: Start the shooter
-        if (!stateInitialized) {
+        if (!shootingInitialization) {
 
             double targetRPM = calculateShot(
-                    currentPose.getX(),
-                    currentPose.getY(),
-                    currentPose.getHeading()
+                    pose.getX(),
+                    pose.getY(),
+                    pose.getHeading()
             );
 
             // Convert RPM to encoder ticks per second
             double targetTicksPerSecond =
                     (targetRPM / 60.0) * TICKS_PER_REV;
 
+            double voltage = battery.getVoltage();
+
+            double compensation = 1.0 + 0.04 *
+                    (13.5 - voltage) / (13.5 - 12.27);
+
+            compensation = Math.max(1.0, compensation);
+
+            shooter.setVelocity(targetTicksPerSecond * compensation);
+
             shooter.setVelocity(targetTicksPerSecond);
 
-            intake.setMotorSpeed(0);
+            intake1.setMotorSpeed(0);
+            intake2.setMotorSpeed(0);
 
             feedingStarted = false;
 
             shootTimer.reset();
 
-            stateInitialized = true;
+            shootingInitialization = true;
 
             shotMessage = "SHOOTING #" + shotNumber
                     + " - SPINNING UP";
@@ -442,7 +608,8 @@ public class AutonRed extends OpMode {
             if (shootTimer.seconds() >= SHOOTER_SPINUP_SECONDS) {
 
                 // Start feeding balls
-                intake.setMotorSpeed(INTAKE_POWER);
+                intake1.setMotorSpeed(INTAKE_POWER);
+                intake2.setMotorSpeed(INTAKE_POWER);
 
                 feedingStarted = true;
 
@@ -467,11 +634,13 @@ public class AutonRed extends OpMode {
             if (shootTimer.seconds() >= FEED_SECONDS) {
 
                 // Stop both motors
-                intake.setMotorSpeed(0);
+                intake1.setMotorSpeed(0);
+                intake2.setMotorSpeed(0);
 
                 shooter.setVelocity(0);
 
                 feedingStarted = false;
+                shootingInitialization = false;
 
                 shotMessage = "SHOT #" + shotNumber + " COMPLETE";
 
@@ -497,6 +666,7 @@ public class AutonRed extends OpMode {
         PoseStorage.x = currentPose.getX();
         PoseStorage.y = currentPose.getY();
         PoseStorage.headingDeg = Math.toDegrees(currentPose.getHeading());
+        PoseStorage.turretDeg = turret.getTurretPositionDegrees();
         PoseStorage.hasPose = true;
 
         double dx = targetX - currentPose.getX();
@@ -511,7 +681,7 @@ public class AutonRed extends OpMode {
                 Math.cos(Math.toRadians(desiredTurret))));
 
         // Turret travel limit (degrees from center, left/right)
-        final double TURRET_LIMIT_DEG = 20.0;
+        final double TURRET_LIMIT_DEG = 90.0;
 
         double commandedTurret;
         if (Math.abs(desiredTurret) <= TURRET_LIMIT_DEG) {
@@ -524,7 +694,6 @@ public class AutonRed extends OpMode {
 
         turret.update(commandedTurret);
         turretErrorDeg = desiredTurret - turret.getTurretPositionDegrees();
-        turretInRange = Math.abs(desiredTurret) <= TURRET_LIMIT_DEG;
 
         telemetry.addData("Turret Error", "%.2f deg", turretErrorDeg);
 
@@ -548,7 +717,7 @@ public class AutonRed extends OpMode {
 
         telemetry.addData(
                 "Sees Blue Far-Side Tag NOW",
-                canSeeShootTag() ? "YES" : "NO"
+                canSeeShootTagClose() ? "YES" : "NO"
         );
 
         telemetry.addData(
@@ -592,6 +761,11 @@ public class AutonRed extends OpMode {
             // =================================================
 
             case DRIVE:
+                runShootingSequence(
+                        1,
+                        PathState.BACK,
+                        shootPose
+                );
 
                 if (!follower.isBusy()) {
 
@@ -606,15 +780,17 @@ public class AutonRed extends OpMode {
             // =================================================
 
             case SHOOT_FIRST:
-
                 runShootingSequence(
                         1,
-                        PathState.BACK
+                        PathState.BACK,
+                        shootPose
                 );
 
                 if (pathState == PathState.BACK) {
 
                     follower.followPath(backPath, true);
+                    pathTimer.reset();
+                    shooter.setPower(0.0);
                 }
 
                 break;
@@ -626,7 +802,8 @@ public class AutonRed extends OpMode {
 
             case BACK:
 
-                if (!follower.isBusy()) {
+                if (!follower.isBusy() || (pathTimer.seconds() > 3.0)) {
+                    shooter.setPower(0.0);
 
                     tagCheckTimer.reset();
 
@@ -644,8 +821,8 @@ public class AutonRed extends OpMode {
 
             case CHECK_TAG_AFTER_FIRST:
 
-                if (tagCheckTimer.seconds() >= 4.0) {
-                    sawTagAfterFirstShot = canSeeShootTag();
+                if (tagCheckTimer.seconds() >= 2.0) {
+                    sawTagAfterFirstShot = canSeeShootTagClose();
 
                     if (sawTagAfterFirstShot) {
 
@@ -675,8 +852,10 @@ public class AutonRed extends OpMode {
             // =================================================
 
             case TURNONE:
+                shooter.setPower(-0.2);
 
                 if (!stateInitialized) {
+                    pathTimer.reset();
 
                     follower.turnTo(Math.toRadians(90));
 
@@ -694,12 +873,14 @@ public class AutonRed extends OpMode {
                 );
 
                 if (!follower.isBusy()
-                        || Math.abs(turnOneError)
-                        < Math.toRadians(5)) {
+                        || (Math.abs(turnOneError)
+                        < Math.toRadians(3)) || (pathTimer.seconds() > 3.0)) {
 
-                    intake.setMotorSpeed(INTAKE_POWER);
+                    intake1.setMotorSpeed(INTAKE_POWER);
+                    intake2.setMotorSpeed(INTAKE_POWER);
 
                     setPathState(PathState.DRIVETOGARDEN);
+                    pathTimer.reset();
 
                     follower.followPath(gardenPath, true);
                 }
@@ -712,10 +893,9 @@ public class AutonRed extends OpMode {
             // =================================================
 
             case DRIVETOGARDEN:
-
-                if (!follower.isBusy()) {
-
-                    intake.setMotorSpeed(0);
+                shooter.setPower(-0.2);
+                if (!follower.isBusy() || (pathTimer.seconds() > 4.0)) {
+                    intakeTimer.reset();
 
                     setPathState(PathState.CHECK_TAG);
                 }
@@ -729,42 +909,54 @@ public class AutonRed extends OpMode {
             // =================================================
 
             case CHECK_TAG:
+                if (intakeTimer.seconds() >= 1.0) {
+                    intake1.setMotorSpeed(0);
+                    intake2.setMotorSpeed(0);
+                    if (sawTagAfterFirstShot) {
 
-                if (sawTagAfterFirstShot) {
+                        shotMessage =
+                                "Tag #1 visible - shooting #2";
 
-                    shotMessage =
-                            "Tag #1 visible - shooting #2";
+                        routeMessage =
+                                "Shot #2 -> Check tag #2 -> Flower";
+                        follower.followPath(
+                                gardenBackPath,
+                                true
+                        );
+                        setPathState(PathState.DRIVEBACK);
+                    }
 
-                    routeMessage =
-                            "Shot #2 -> Check tag #2 -> Flower";
-                    follower.followPath(
-                            gardenBackPath,
-                            true
-                    );
-                    setPathState(PathState.DRIVEBACK);
+                    else {
+
+                        shotMessage =
+                                "Tag #1 missing - skipping shot #2";
+
+                        routeMessage =
+                                "Garden -> Far side -> Shot #3";
+
+                        setPathState(PathState.DIFF_SHOT);
+
+                        follower.followPath(
+                                gardenToDiffPath,
+                                true
+                        );
+
+                        pathTimer.reset();
+                    }
                 }
-
-                else {
-
-                    shotMessage =
-                            "Tag #1 missing - skipping shot #2";
-
-                    routeMessage =
-                            "Garden -> Far side -> Shot #3";
-
-                    setPathState(PathState.DIFF_SHOT);
-
-                    follower.followPath(
-                            gardenToDiffPath,
-                            true
-                    );
-                }
+                shooter.setPower(-0.2);
 
                 break;
 
 
             case DRIVEBACK:
-                if (!follower.isBusy()) {
+                runShootingSequence(
+                        2,
+                        PathState.RECHECK_TAG,
+                        startOnePose
+                );
+
+                if (!follower.isBusy() || (pathTimer.seconds() > 3.0)) {
                     setPathState(PathState.SHOOT_SECOND);
                 }
                 break;
@@ -773,8 +965,11 @@ public class AutonRed extends OpMode {
 
                 runShootingSequence(
                         2,
-                        PathState.RECHECK_TAG
+                        PathState.RECHECK_TAG,
+                        startOnePose
                 );
+
+                tagCheckTimer.reset();
 
                 break;
 
@@ -784,53 +979,94 @@ public class AutonRed extends OpMode {
             // =================================================
 
             case RECHECK_TAG:
+                if (tagCheckTimer.seconds() >= 3.0) {
 
-                sawTagAfterSecondShot = canSeeShootTag();
+                    sawTagAfterSecondShot = canSeeShootTagClose();
 
-                if (sawTagAfterSecondShot) {
+                    if (sawTagAfterSecondShot) {
 
-                    postShotMessage =
-                            "Tag STILL visible after shot #2";
+                        postShotMessage =
+                                "Tag STILL visible after shot #2";
 
-                    routeMessage =
-                            "done";
+                        routeMessage =
+                                "to flower";
 
-                    setPathState(PathState.DONE);
+                    } else {
 
-                } else {
+                        postShotMessage =
+                                "Tag no longer visible after shot #2";
 
-                    postShotMessage =
-                            "Tag no longer visible after shot #2";
-
-                    routeMessage =
-                            "Intake";
-
-                    setPathState(PathState.INTAKE);
-                    intake.setMotorSpeed(INTAKE_POWER);
+                        routeMessage =
+                                "to flower";
+                    }
+                    if (fourthShot) {
+                        setPathState(PathState.DRIVE_TO_PARK);
+                    } else {
+                        setPathState(PathState.DRIVE_TO_FLOWER);
+                        pathTimer.reset();
+                        follower.followPath(toFlower);
+                    }
                 }
 
                 break;
 
-            case INTAKE:
-                gardenPathTwo = follower.pathBuilder()
-                        .addPath(new BezierLine(currentPose, gardenPose))
-                        .setLinearHeadingInterpolation(
-                                currentPose.getHeading(),
-                                gardenPose.getHeading()
-                        )
-                        .build();
-                follower.followPath(gardenPathTwo);
-                setPathState(PathState.FARSHOT);
+            case DRIVE_TO_FLOWER:
+                if (!follower.isBusy() || (pathTimer.seconds() > 5)) {
+                    flowerServo.setPosition(FLOWER_DOWN);
+                    intake1.setMotorSpeed(INTAKE_POWER);
+                    intake2.setMotorSpeed(INTAKE_POWER);
+                    follower.followPath(intakeFlower);
+                    pathTimer.reset();
+                    setPathState(PathState.INTAKE_FLOWER);
+                }
                 break;
 
-            case FARSHOT:
-                if (!follower.isBusy()) {
-                    setPathState(PathState.DIFF_SHOT);
+            case INTAKE_FLOWER:
+                if (!follower.isBusy() || (pathTimer.seconds() > 3.0)) {
+                    intakeTimer.reset();
+                    setPathState(PathState.WAIT_INTAKE);
+                }
 
-                    follower.followPath(
-                            gardenToDiffPath,
-                            true
-                    );
+                break;
+
+            case WAIT_INTAKE:
+                if (intakeTimer.seconds() > 3.0) {
+                    follower.followPath(flowerBack);
+                    pathTimer.reset();
+                    setPathState(PathState.FLOWER_BACK);
+                    intake1.setMotorSpeed(0);
+                    intake2.setMotorSpeed(0);
+                }
+                break;
+
+            case FLOWER_BACK:
+                if (!follower.isBusy() || (pathTimer.seconds() > 2.0)) {
+                    flowerServo.setPosition(FLOWER_UP_POS);
+                    if (sawTagAfterSecondShot) {
+                        follower.followPath(backToShoot);
+                        pathTimer.reset();
+                        setPathState(PathState.BACK_TO_SHOOT);
+                    } else {
+                        follower.followPath(farShot);
+                        setPathState(PathState.OTHER_SIDE);
+                    }
+                    pathTimer.reset();
+                }
+                break;
+
+            case BACK_TO_SHOOT:
+                runShootingSequence(4, PathState.RECHECK_TAG, startOnePose);
+                if (!follower.isBusy() || (pathTimer.seconds() > 4.0)) {
+                    setPathState(PathState.SHOOT_SECOND);
+                    fourthShot = true;
+                }
+
+                break;
+
+            case OTHER_SIDE:
+                if (!follower.isBusy() || (pathTimer.seconds() > 4.0)) {
+                    setPathState(PathState.DIFF_DOWN);
+                    fourthShot = true;
                 }
 
                 break;
@@ -840,8 +1076,8 @@ public class AutonRed extends OpMode {
             // =================================================
 
             case DIFF_SHOT:
-
-                if (!follower.isBusy()) {
+                shooter.setPower(-0.2);
+                if (!follower.isBusy() || (pathTimer.seconds() > 6.0)) {
 
                     setPathState(PathState.DIFF_DOWN);
 
@@ -849,6 +1085,8 @@ public class AutonRed extends OpMode {
                             diffDownPath,
                             true
                     );
+
+                    pathTimer.reset();
                 }
 
                 break;
@@ -859,8 +1097,15 @@ public class AutonRed extends OpMode {
             // =================================================
 
             case DIFF_DOWN:
-                if (!follower.isBusy()) {
-                    targetX = TARGET_X_FAR;
+                targetX = TARGET_X_FAR;
+
+                runShootingSequence(
+                        3,
+                        PathState.DONE,
+                        diffShotPose
+                );
+
+                if (!follower.isBusy() || (pathTimer.seconds() > 5.0)) {
                     setPathState(PathState.SHOOT_THIRD);
                 }
                 break;
@@ -873,11 +1118,31 @@ public class AutonRed extends OpMode {
 
                 runShootingSequence(
                         3,
-                        PathState.DONE
+                        PathState.DRIVE_TO_PARK,
+                        diffShotPose
                 );
 
                 break;
 
+            case DRIVE_TO_PARK:
+                toPark = follower.pathBuilder()
+                        .addPath(new BezierLine(currentPose, parkPose))
+                        .setLinearHeadingInterpolation(
+                                currentPose.getHeading(),
+                                parkPose.getHeading()
+                        )
+                        .build();
+                pathTimer.reset();
+                follower.followPath(toPark, true);
+                setPathState(PathState.PARK);
+                break;
+
+            case PARK:
+                if (!follower.isBusy()) {
+                    setPathState(PathState.DONE);
+                }
+
+                break;
 
             // =================================================
             // DONE
@@ -885,12 +1150,21 @@ public class AutonRed extends OpMode {
 
             case DONE:
 
-                intake.setMotorSpeed(0);
+                intake1.setMotorSpeed(0);
+                intake2.setMotorSpeed(0);
 
                 shooter.setVelocity(0);
 
                 break;
+
         }
+
+        if (opModeTimer.seconds() >= 25.0 && (pathState != PathState.PARK) && (pathState != PathState.DONE)) {
+            setPathState(PathState.DRIVE_TO_PARK);
+        }
+
+        telemetry.addData("x", currentPose.getX());
+        telemetry.addData("y", currentPose.getY());
 
         telemetry.update();
     }
@@ -906,9 +1180,9 @@ public class AutonRed extends OpMode {
             double robotHeading
     ) {
 
-        double dx = targetX - robotX;
+        double dx = targetX - (robotX + (Math.cos(robotHeading) * 5));
 
-        double dy = TARGET_Y - robotY;
+        double dy = TARGET_Y - (robotY + (Math.sin(robotHeading) * 5));
 
         double shootX =
                 0.0254 * Math.hypot(dx, dy);
@@ -941,7 +1215,7 @@ public class AutonRed extends OpMode {
                 (velocity / WHEEL_RADIUS_METERS)
                         * (60.0 / (2.0 * Math.PI));
 
-        return targetRPM * 2.45;
+        return targetRPM * 2.36;
     }
 
 
@@ -952,7 +1226,8 @@ public class AutonRed extends OpMode {
     @Override
     public void stop() {
 
-        intake.setMotorSpeed(0);
+        intake1.setMotorSpeed(0);
+        intake2.setMotorSpeed(0);
 
         if (shooter != null) {
             shooter.setVelocity(0);

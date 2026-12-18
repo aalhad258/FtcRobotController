@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
@@ -12,11 +13,13 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
+import org.firstinspires.ftc.teamcode.mechanism.AprilTagLimelight;
 import org.firstinspires.ftc.teamcode.mechanism.Drive;
 import org.firstinspires.ftc.teamcode.mechanism.TurretMechanism;
 import org.firstinspires.ftc.teamcode.mechanism.PoseStorage;
 
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 @TeleOp(name = "TeleOp Class")
@@ -58,7 +61,7 @@ public class TeleOpClass extends OpMode {
     private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
     private static final double COMPRESSION_LEFT_NECTAR_POSITION = 0.8;
     private static final double COMPRESSION_RIGHT_NECTAR_POSITION = 0.8;
-    private static final double FLOWER_UP_POS = 1.0;
+    private static final double FLOWER_UP_POS = 0.7;
     private static final double FLOWER_DOWN_POS = 0.4;
     double lastCanSee;
 
@@ -92,7 +95,7 @@ public class TeleOpClass extends OpMode {
     static final double FLYWHEEL_P = 8.0;
     static final double FLYWHEEL_I = 0.0;
     static final double FLYWHEEL_D = 0.5;
-    static final double FLYWHEEL_F = 13.4;
+    static final double FLYWHEEL_F = 12.9;
 
 
 
@@ -104,9 +107,6 @@ public class TeleOpClass extends OpMode {
     private ElapsedTime OpModeTimer;
 
     private boolean lastTState = false;
-    private boolean lastYState = false;
-    private boolean lastXState = false;
-    private boolean lastBState = false;
     private boolean pollen = true;
     private boolean up = true;
 
@@ -127,14 +127,16 @@ public class TeleOpClass extends OpMode {
 
     private double targetFieldAngle = 0.0;
     private double desiredTurretAngle = 0.0;
-    private double turretError = 0.0;
     private double distance;
     private double desiredTurret = 0;
-    private double filteredTX = 0;
-    private boolean hasFilteredTX = false;
 
-    private static final double TX_ALPHA = 0.2;
+    private final AprilTagLimelight limelight =
+            new AprilTagLimelight();
 
+    private double turretOffset;
+    private double shootingOffset;
+
+    VoltageSensor battery;
 
     // =========================================================
     // INITIALIZATION
@@ -167,6 +169,8 @@ public class TeleOpClass extends OpMode {
 
         flowerServo = hardwareMap.get(Servo.class,
                 "flower_puller");
+
+        battery = hardwareMap.get(VoltageSensor.class, "Control Hub");
 
         // Set servo directions
         compressionLeft.setDirection(COMPRESSION_LEFT_DIRECTION);
@@ -201,6 +205,11 @@ public class TeleOpClass extends OpMode {
                 DcMotor.RunMode.RUN_USING_ENCODER,
                 flywheelPIDF
         );
+
+        turretOffset = 0;
+        shootingOffset = 0;
+
+        limelight.init(hardwareMap, 0);
 
 
         // TURRET
@@ -251,6 +260,7 @@ public class TeleOpClass extends OpMode {
 
     @Override
     public void start() {
+        limelight.start();
         if (PoseStorage.hasPose) {
             pinpoint.setPosition(
                     new Pose2D(
@@ -299,12 +309,29 @@ public class TeleOpClass extends OpMode {
         double robotHeading =
                 currentPose.getHeading(AngleUnit.DEGREES);
 
+        if (gamepad1.dpadUpWasPressed()) {
+            shootingOffset += 50;
+        }
+
+        if (gamepad1.dpadDownWasPressed()) {
+            shootingOffset -= 50;
+        }
+
+        if (gamepad1.dpadLeftWasPressed()) {
+            turretOffset -= 2;
+        }
+
+        if (gamepad1.dpadRightWasPressed()) {
+            turretOffset += 2;
+        }
+
 
         // =====================================================
         // TARGET POSITION TOGGLE (GAMEPAD X)
         // =====================================================
 
-        if (gamepad1.y && !lastYState) {
+        if (gamepad1.yWasPressed()) {
+            gamepad1.rumble(500);
 
             if (targetX == TARGET_X_1) {
                 targetX = TARGET_X_2;
@@ -313,10 +340,8 @@ public class TeleOpClass extends OpMode {
             }
         }
 
-        lastYState = gamepad1.y;
-
         // Compression
-        if (gamepad1.x && !lastXState) {
+        if (gamepad1.xWasPressed()) {
             if (pollen) {
                 pollen = false;
                 compressionLeft.setPosition(COMPRESSION_LEFT_NECTAR_POSITION);
@@ -328,10 +353,8 @@ public class TeleOpClass extends OpMode {
             }
         }
 
-        lastXState = gamepad1.x;
-
         // flower intake
-        if (gamepad1.b && !lastBState) {
+        if (gamepad1.bWasPressed()) {
             if (up) {
                 up = false;
                 flowerServo.setPosition(FLOWER_DOWN_POS);
@@ -341,18 +364,20 @@ public class TeleOpClass extends OpMode {
             }
         }
 
-        lastBState = gamepad1.b;
+        if (gamepad1.a) {
+            shooter.setPower(-0.2);
+        }
 
 
         // =====================================================
         // AUTOMATIC TURRET ALIGNMENT
         // =====================================================
 
-        double dx = targetX - currentPose.getX(DistanceUnit.INCH);
-        double dy = TARGET_Y - currentPose.getY(DistanceUnit.INCH);
+        double dx = targetX - (robotX + (Math.cos(Math.toRadians(robotHeading)) * 5));
+        double dy = TARGET_Y - (robotY + (Math.sin(Math.toRadians(robotHeading)) * 5));
 
         double fieldAngle = Math.toDegrees(Math.atan2(dy, dx));
-        desiredTurret = fieldAngle - currentPose.getHeading(AngleUnit.DEGREES);
+        desiredTurret = fieldAngle - currentPose.getHeading(AngleUnit.DEGREES) + turretOffset;
 
         // normalize to -180..180
         desiredTurret = Math.toDegrees(Math.atan2(
@@ -434,15 +459,25 @@ public class TeleOpClass extends OpMode {
             );
 
             double targetTicksPerSec =
-                    (calculatedRPM / 60.0) * TICKS_PER_REV;
+                    ((calculatedRPM + shootingOffset) / 60.0) * TICKS_PER_REV;
 
-            shooter.setVelocity(targetTicksPerSec);
+            double voltage = battery.getVoltage();
+
+            double compensation = 1.0 + 0.04 *
+                    (13.5 - voltage) / (13.5 - 12.27);
+
+            compensation = Math.max(1.0, compensation);
+
+            shooter.setVelocity(targetTicksPerSec * compensation);
+
+            if (Math.abs((shooter.getVelocity() / TICKS_PER_REV * 60) - (calculatedRPM + shootingOffset)) < 60) {
+                gamepad1.rumble(500);
+            }
 
         } else {
-
-            calculatedRPM = 0.0;
-
-            shooter.setVelocity(0.0);
+            if (!gamepad1.a) {
+                shooter.setVelocity(0.0);
+            }
         }
 
 
@@ -594,9 +629,9 @@ public class TeleOpClass extends OpMode {
                         (60.0 / (2.0 * Math.PI));
 
         if (pollen) {
-            return targetRPM * 2.35;
+            return targetRPM * 2.22;
         } else {
-            return targetRPM * 2.5;
+            return targetRPM * 2.37;
         }
     }
 

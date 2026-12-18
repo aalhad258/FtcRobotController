@@ -10,6 +10,7 @@ import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
@@ -102,7 +103,7 @@ public class AutonBlue extends OpMode {
     static final double SHOOT_X = 8.0;
 
     static final double DIFF_SHOT_X =
-            FIELD_SIZE_IN - 10.0;
+            FIELD_SIZE_IN - 15.0;
 
 
     // =========================================================
@@ -138,7 +139,7 @@ public class AutonBlue extends OpMode {
     static final double FLYWHEEL_P = 8.0;
     static final double FLYWHEEL_I = 0.0;
     static final double FLYWHEEL_D = 0.5;
-    static final double FLYWHEEL_F = 13.4;
+    static final double FLYWHEEL_F = 12.9;
 
     // Shooting timings
     static final double SHOOTER_SPINUP_SECONDS = 3.0;
@@ -150,6 +151,8 @@ public class AutonBlue extends OpMode {
     static final double FLOWER_DOWN = 0.4;
 
     private boolean fourthShot;
+
+    VoltageSensor battery;
 
 
     // =========================================================
@@ -223,7 +226,7 @@ public class AutonBlue extends OpMode {
     private final Pose diffShotPose =
             new Pose(
                     DIFF_SHOT_X,
-                    Y,
+                    Y + 10,
                     Math.toRadians(180)
             );
 
@@ -237,7 +240,7 @@ public class AutonBlue extends OpMode {
     private final Pose flowerBackPose =
             new Pose (
                     48,
-                    120,
+                    110,
                     Math.toRadians(90)
             );
 
@@ -428,6 +431,8 @@ public class AutonBlue extends OpMode {
         // Initialize Limelight
         atlimelight.init(hardwareMap, 0);
 
+        battery = hardwareMap.get(VoltageSensor.class, "Control Hub");
+
         // Initialize PedroPathing
         follower = Constants.createFollower(hardwareMap);
 
@@ -564,6 +569,15 @@ public class AutonBlue extends OpMode {
             // Convert RPM to encoder ticks per second
             double targetTicksPerSecond =
                     (targetRPM / 60.0) * TICKS_PER_REV;
+
+            double voltage = battery.getVoltage();
+
+            double compensation = 1.0 + 0.04 *
+                    (13.5 - voltage) / (13.5 - 12.27);
+
+            compensation = Math.max(1.0, compensation);
+
+            shooter.setVelocity(targetTicksPerSecond * compensation);
 
             shooter.setVelocity(targetTicksPerSecond);
 
@@ -838,7 +852,7 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case TURNONE:
-                shooter.setPower(0.0);
+                shooter.setPower(-0.2);
 
                 if (!stateInitialized) {
                     pathTimer.reset();
@@ -879,7 +893,7 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case DRIVETOGARDEN:
-                shooter.setPower(0.0);
+                shooter.setPower(-0.2);
                 if (!follower.isBusy() || (pathTimer.seconds() > 4.0)) {
                     intakeTimer.reset();
 
@@ -895,7 +909,7 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case CHECK_TAG:
-                if (intakeTimer.seconds() >= 2.0) {
+                if (intakeTimer.seconds() >= 1.0) {
                     intake1.setMotorSpeed(0);
                     intake2.setMotorSpeed(0);
                     if (sawTagAfterFirstShot) {
@@ -930,7 +944,7 @@ public class AutonBlue extends OpMode {
                         pathTimer.reset();
                     }
                 }
-                shooter.setPower(0.0);
+                shooter.setPower(-0.2);
 
                 break;
 
@@ -1062,7 +1076,7 @@ public class AutonBlue extends OpMode {
             // =================================================
 
             case DIFF_SHOT:
-
+                shooter.setPower(-0.2);
                 if (!follower.isBusy() || (pathTimer.seconds() > 6.0)) {
 
                     setPathState(PathState.DIFF_DOWN);
@@ -1090,6 +1104,7 @@ public class AutonBlue extends OpMode {
                         PathState.DONE,
                         diffShotPose
                 );
+
                 if (!follower.isBusy() || (pathTimer.seconds() > 5.0)) {
                     setPathState(PathState.SHOOT_THIRD);
                 }
@@ -1200,7 +1215,7 @@ public class AutonBlue extends OpMode {
                 (velocity / WHEEL_RADIUS_METERS)
                         * (60.0 / (2.0 * Math.PI));
 
-        return targetRPM * 2.5;
+        return targetRPM * 2.36;
     }
 
 

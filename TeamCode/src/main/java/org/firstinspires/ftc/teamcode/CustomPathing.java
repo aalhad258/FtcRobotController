@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode;
 import com.pedropathing.geometry.Pose;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.Range;
 
@@ -62,6 +63,8 @@ import org.firstinspires.ftc.teamcode.mechanism.Drive;
  *      into drive.setPower() at the bottom of MOVE.
  * ============================================================================
  */
+
+@Disabled
 @Autonomous
 public class CustomPathing extends OpMode {
 

@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
@@ -38,6 +39,7 @@ import org.firstinspires.ftc.teamcode.mechanism.Drive;
  *      inputs in a higher-level OpMode.
  * ============================================================================
  */
+@Disabled
 @TeleOp
 public class TestDrive extends OpMode {
     Drive drive = new Drive();;
