@@ -89,7 +89,7 @@ public class AutonPark extends OpMode {
     // =========================================================
 
     private final Pose startPose =
-            new Pose(133, 134.5, Math.toRadians(0));
+            new Pose(129, 134.5, Math.toRadians(0));
 
     private final Pose parkPose =
             new Pose(

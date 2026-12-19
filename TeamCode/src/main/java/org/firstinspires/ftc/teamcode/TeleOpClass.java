@@ -55,15 +55,14 @@ public class TeleOpClass extends OpMode {
 
     private static final Servo.Direction COMPRESSION_RIGHT_DIRECTION =
             Servo.Direction.REVERSE;
-    private static final Servo.Direction FLOWER_DIRECTION = Servo.Direction.FORWARD;
+    private static final Servo.Direction FLOWER_DIRECTION = Servo.Direction.REVERSE;
 
     private static final double COMPRESSION_LEFT_POLLEN_POSITION = 1.0;
     private static final double COMPRESSION_RIGHT_POLLEN_POSITION = 1.0;
     private static final double COMPRESSION_LEFT_NECTAR_POSITION = 0.8;
     private static final double COMPRESSION_RIGHT_NECTAR_POSITION = 0.8;
-    private static final double FLOWER_UP_POS = 0.7;
-    private static final double FLOWER_DOWN_POS = 0.4;
-    double lastCanSee;
+    private static final double FLOWER_UP_POS = 0.6;
+    private static final double FLOWER_DOWN_POS = 0.3;
 
 
     // =========================================================
@@ -368,6 +367,11 @@ public class TeleOpClass extends OpMode {
             shooter.setPower(-0.2);
         }
 
+        if (currentPose.getX(DistanceUnit.INCH) <= 72) {
+            targetX = TARGET_X_1;
+        } else {
+            targetX = TARGET_X_2;
+        }
 
         // =====================================================
         // AUTOMATIC TURRET ALIGNMENT
